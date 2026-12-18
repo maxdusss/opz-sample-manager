@@ -27,6 +27,9 @@ Le bouton **démo** fait tout cela contre un OP-Z simulé, sans appareil.
 - 24 touches : glisse des sons sur une touche, ils se placent à partir d'elle. Silences coupés automatiquement.
 - « découper un long fichier » : une boucle ou une prise est coupée sur ses attaques (ou en 8, 16, 24 parts égales).
   Un .aif OP-1 existant s'ouvre avec ses 24 touches.
+- Découpe manuelle : après « découper un long fichier » (ou une piste séparée), les repères automatiques s'ajustent
+  sur la forme d'onde. Clic : ajouter · glisser : déplacer · Suppr : retirer · flèches : ajuster (Maj : 1 ms) ;
+  zoom jusqu'à ×32 ; chaque clic fait entendre la tranche ; « appliquer aux touches » pose les tranches.
 - Par touche : écoute, gain, à l'envers ; normalisation −1 dBFS ; budget de 12 s toujours visible.
 - « exporter le .aif » (pour le content mode) ou « envoyer sur l'OP-Z » directement, sur un slot libre.
 - « séparer (IA) » : sépare un son en batterie, basse, voix et le reste (HTDemucs via

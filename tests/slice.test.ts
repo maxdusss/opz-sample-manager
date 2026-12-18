@@ -87,3 +87,16 @@ describe('sample synth en ×2', () => {
     expect((f.meta as { base_freq?: number }).base_freq).toBeCloseTo(523.25115, 4);
   });
 });
+
+import { normalizeMarkers, slicesFromMarkers } from '../src/core/slice';
+describe('découpe manuelle', () => {
+  it('tranches entre repères, triés et dédoublonnés', () => {
+    const x = Int16Array.from({ length: 100 }, (_, i) => i);
+    const s = slicesFromMarkers(x, [50, 10, 50, 80]);
+    expect(s.map((p) => [p[0], p.length])).toEqual([[10, 40], [50, 30], [80, 20]]);
+  });
+  it('bornes et maximum de 24', () => {
+    expect(normalizeMarkers([-5, 200], 100)).toEqual([0, 99]);
+    expect(normalizeMarkers(Array.from({ length: 40 }, (_, i) => i * 2), 100).length).toBe(24);
+  });
+});

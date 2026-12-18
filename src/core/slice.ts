@@ -87,3 +87,34 @@ export function speedHalf(x: Int16Array): Int16Array {
   }
   return out;
 }
+
+/**
+ * Découpe manuelle : chaque repère (en échantillons) ouvre une tranche qui va jusqu'au repère suivant, la dernière
+ * jusqu'à la fin. Repères triés, dédoublonnés, bornés au son ; 24 au plus. Le son avant le premier repère est ignoré.
+ */
+export function normalizeMarkers(markers: number[], length: number, max = DRUM_SLICES): number[] {
+  const m = [...new Set(markers.map((v) => Math.max(0, Math.min(length - 1, Math.round(v)))))].sort((a, b) => a - b);
+  return m.slice(0, max);
+}
+
+export function slicesFromMarkers(x: Int16Array, markers: number[]): Int16Array[] {
+  const m = normalizeMarkers(markers, x.length);
+  return m.map((start, i) => x.slice(start, m[i + 1] ?? x.length));
+}
+
+/** Retire seulement le silence de fin (le début reste exactement au repère). */
+export function trimTail(x: Int16Array, thresholdDb = -50): Int16Array {
+  const limit = Math.round(32768 * 10 ** (thresholdDb / 20));
+  let last = x.length - 1;
+  while (last > 0 && Math.abs(x[last]!) <= limit) last--;
+  return x.slice(0, Math.min(x.length, last + 1 + 220));
+}
+
+/** Repères de départ : sur les attaques, ou n parts égales. */
+export function autoMarkers(x: Int16Array, mode: 'onsets' | number): number[] {
+  if (mode === 'onsets') {
+    const on = detectOnsets(x);
+    return on.length ? on : [0];
+  }
+  return Array.from({ length: mode }, (_, i) => Math.floor((i * x.length) / mode));
+}

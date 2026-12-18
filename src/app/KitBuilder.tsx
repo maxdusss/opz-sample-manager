@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseAif, toMono, writeAif } from '../core/aif';
 import { buildDrumKit } from '../core/kit';
 import { DRUM_MAX_FRAMES, DRUM_SLICES, SAMPLE_RATE, isDrum, markerToFrame, semitonesToPitch } from '../core/op1meta';
-import { process, sliceAtOnsets, sliceEvenly, speedDouble, speedHalf } from '../core/slice';
+import { autoMarkers, process, slicesFromMarkers, speedDouble, speedHalf, trimTail } from '../core/slice';
+import { SliceEditor } from './SliceEditor';
 import { trimSilence } from '../core/trim';
 import { decodeMono44k } from './audio';
 import { MAX_SECONDS, STEMS, STEM_LABEL, type StemName, type StemProgress, separate } from './stems';
@@ -57,6 +58,9 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
   const [stemWork, setStemWork] = useState<StemProgress | null>(null);
   const [stemError, setStemError] = useState<string | null>(null);
   const stemInput = useRef<HTMLInputElement>(null);
+  const [source, setSource] = useState<{ name: string; x: Int16Array } | null>(null);
+  const [markers, setMarkers] = useState<number[]>([]);
+  const [selMarker, setSelMarker] = useState<number | null>(null);
   const longInput = useRef<HTMLInputElement>(null);
   const cellInput = useRef<HTMLInputElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -144,11 +148,30 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
       } catch { /* pas un kit OP-1 : on le découpe comme un fichier audio */ }
     }
     const x = await decodeMono44k(f);
-    const parts = mode === 'onsets' ? sliceAtOnsets(x) : sliceEvenly(x, Number(mode));
+    loadSource(stem(f.name), x);
+  };
+
+  /** Un long son à découper : repères automatiques, appliqués tout de suite, puis ajustables à la main. */
+  const loadSource = (label: string, x: Int16Array) => {
+    const m = autoMarkers(x, mode === 'onsets' ? 'onsets' : Number(mode));
+    setSource({ name: label, x });
+    setMarkers(m);
+    setSelMarker(null);
+    applyMarkers(label, x, m);
+    setName(label);
+    setNote(`${m.length} tranche${m.length > 1 ? 's' : ''} ${mode === 'onsets' ? 'trouvées sur les attaques' : 'égales'} : ajuste les repères sur la forme d’onde si besoin`);
+  };
+
+  const applyMarkers = (label: string, x: Int16Array, m: number[]) => {
+    const parts = slicesFromMarkers(x, m).map((p) => trimTail(p));
     setCells(Array.from({ length: DRUM_SLICES }, (_, i) =>
-      parts[i] ? { name: `${stem(f.name)} ${i + 1}`, raw: parts[i]!, gainDb: 0, reverse: false, x2: false } : null));
-    setName(stem(f.name));
-    setNote(`${parts.length} tranche${parts.length > 1 ? 's' : ''} ${mode === 'onsets' ? 'trouvées sur les attaques' : 'égales'}`);
+      parts[i] ? { name: `${label} ${i + 1}`, raw: parts[i]!, gainDb: 0, reverse: false, x2: false } : null));
+  };
+
+  const playMarker = (i: number) => {
+    if (!source) return;
+    const parts = slicesFromMarkers(source.x, markers);
+    if (parts[i]) play(parts[i]!);
   };
 
   const runSeparation = async (f: File) => {
@@ -166,14 +189,7 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
     }
   };
 
-  const stemToKeys = (s: StemName) => {
-    const x = stems!.stems[s];
-    const parts = mode === 'onsets' ? sliceAtOnsets(x) : sliceEvenly(trimSilence(x).samples, Number(mode));
-    setCells(Array.from({ length: DRUM_SLICES }, (_, i) =>
-      parts[i] ? { name: `${STEM_LABEL[s]} ${i + 1}`, raw: parts[i]!, gainDb: 0, reverse: false, x2: false } : null));
-    setName(`${stems!.name} ${STEM_LABEL[s]}`);
-    setNote(`${STEM_LABEL[s]} : ${parts.length} tranche${parts.length > 1 ? 's' : ''} ${mode === 'onsets' ? 'sur les attaques' : 'égales'}`);
-  };
+  const stemToKeys = (s: StemName) => loadSource(`${stems!.name} ${STEM_LABEL[s]}`, stems!.stems[s]);
 
   const stemToKey = (s: StemName) => {
     const raw = trimSilence(stems!.stems[s]).samples;
@@ -240,6 +256,25 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
           ))}
         </div>
         {note && <p className="label">{note}</p>}
+        {source && (
+          <section className="slice-panel" aria-labelledby="slicer-title">
+            <div className="row wrap">
+              <h2 id="slicer-title">découpe : {source.name}</h2>
+              <div className="row wrap">
+                <button type="button" className="btn" onClick={() => { const m = autoMarkers(source.x, mode === 'onsets' ? 'onsets' : Number(mode)); setMarkers(m); setSelMarker(null); }}>repères auto</button>
+                <button type="button" className="btn dashed" disabled={!markers.length} onClick={() => { setMarkers([]); setSelMarker(null); }}>effacer les repères</button>
+                <button type="button" className="btn" disabled={selMarker === null} onClick={() => selMarker !== null && playMarker(selMarker)}>écouter la tranche {selMarker !== null ? selMarker + 1 : ''}</button>
+                <button type="button" className="btn primary" disabled={!markers.length}
+                  onClick={() => { applyMarkers(source.name, source.x, markers); setNote(`${markers.length} tranche${markers.length > 1 ? 's' : ''} posée${markers.length > 1 ? 's' : ''} sur les touches`); }}>appliquer aux touches</button>
+                <button type="button" className="btn" aria-label="Fermer l’éditeur de découpe" onClick={() => setSource(null)}>fermer</button>
+              </div>
+            </div>
+            <p className="label">Clic sur la forme d’onde : ajouter un repère · glisser : le déplacer · Suppr : le retirer · flèches : l’ajuster (Maj : au millième).</p>
+            <SliceEditor samples={source.x} markers={markers} onChange={setMarkers} selected={selMarker}
+              onSelect={setSelMarker}
+              onPick={(i, list) => { const p = slicesFromMarkers(source.x, list)[i]; if (p) play(p); }} />
+          </section>
+        )}
         {stemWork && (
           <div className="progress" aria-live="polite">
             <div className="bar"><div style={{ width: `${stemPct(stemWork)}%` }} /></div>
