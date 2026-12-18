@@ -15,7 +15,7 @@ export interface BuiltSample {
  * Concatène jusqu'à 24 tranches mono 44,1 kHz en un kit.
  * La tranche i est jouée par la touche i de l'OP-Z.
  */
-export function buildDrumKit(slices: Int16Array[], name: string): BuiltSample {
+export function buildDrumKit(slices: Int16Array[], name: string, opts: { pitch?: number[] } = {}): BuiltSample {
   if (slices.length === 0) throw new Error('Aucune tranche');
   if (slices.length > DRUM_SLICES) throw new Error(`${slices.length} tranches : 24 au maximum`);
   const total = slices.reduce((s, x) => s + x.length, 0);
@@ -30,6 +30,7 @@ export function buildDrumKit(slices: Int16Array[], name: string): BuiltSample {
     meta.start[i] = frameToMarker(pos);
     pos += s.length;
     meta.end[i] = frameToMarker(pos);
+    if (opts.pitch?.[i]) meta.pitch[i] = opts.pitch[i]!;
   });
   return { samples, meta };
 }

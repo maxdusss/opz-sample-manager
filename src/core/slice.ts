@@ -66,3 +66,24 @@ export function process(x: Int16Array, o: { gainDb?: number; reverse?: boolean; 
   if (g !== 1) out = Int16Array.from(out, (v) => Math.max(-32768, Math.min(32767, Math.round(v * g))));
   return out;
 }
+
+/**
+ * Vitesse ×2 : un échantillon sur deux (moyenne de chaque paire, un filtre minimal contre le repliement).
+ * Deux fois moins de place ; à rejouer une octave plus bas (semitonesToPitch(-12)) pour retrouver le son,
+ * avec le grain lo-fi des samplers 12 bits d'époque.
+ */
+export function speedDouble(x: Int16Array): Int16Array {
+  const out = new Int16Array(Math.ceil(x.length / 2));
+  for (let i = 0; i < out.length; i++) out[i] = Math.round((x[2 * i]! + (x[2 * i + 1] ?? x[2 * i]!)) / 2);
+  return out;
+}
+
+/** Inverse de speedDouble (interpolation linéaire) : remet à sa durée un son stocké à ×2, pour le retoucher. */
+export function speedHalf(x: Int16Array): Int16Array {
+  const out = new Int16Array(x.length * 2);
+  for (let i = 0; i < x.length; i++) {
+    out[2 * i] = x[i]!;
+    out[2 * i + 1] = Math.round((x[i]! + (x[i + 1] ?? x[i]!)) / 2);
+  }
+  return out;
+}

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseAif, toMono, writeAif } from '../core/aif';
 import { buildDrumKit } from '../core/kit';
-import { DRUM_MAX_FRAMES, DRUM_SLICES, SAMPLE_RATE, isDrum, markerToFrame } from '../core/op1meta';
-import { process, sliceAtOnsets, sliceEvenly } from '../core/slice';
+import { DRUM_MAX_FRAMES, DRUM_SLICES, SAMPLE_RATE, isDrum, markerToFrame, semitonesToPitch } from '../core/op1meta';
+import { process, sliceAtOnsets, sliceEvenly, speedDouble, speedHalf } from '../core/slice';
 import { trimSilence } from '../core/trim';
 import { decodeMono44k } from './audio';
 
-interface Cell { name: string; raw: Int16Array; gainDb: number; reverse: boolean }
+interface Cell { name: string; raw: Int16Array; gainDb: number; reverse: boolean; x2: boolean }
+
+const OCTAVE_DOWN = semitonesToPitch(-12);
 
 export interface KitTarget { track: number; slot: number; label: string }
 
@@ -22,10 +24,11 @@ const stem = (n: string) => n.replace(/\.[^.]+$/, '');
 const secs = (frames: number) => (frames / SAMPLE_RATE).toFixed(2).replace('.', ',') + ' s';
 
 let ctx: AudioContext | null = null;
-function play(x: Int16Array) {
+/** Joue comme l'OP-Z : un son stocké à ×2 est rejoué à demi-vitesse. */
+function play(x: Int16Array, x2 = false) {
   if (!x.length) return;
   ctx ??= new AudioContext();
-  const b = ctx.createBuffer(1, x.length, SAMPLE_RATE);
+  const b = ctx.createBuffer(1, x.length, x2 ? SAMPLE_RATE / 2 : SAMPLE_RATE);
   const ch = b.getChannelData(0);
   for (let i = 0; i < x.length; i++) ch[i] = x[i]! / 32768;
   const s = ctx.createBufferSource();
@@ -48,7 +51,13 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
   const cellInput = useRef<HTMLInputElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
-  const processed = useMemo(() => cells.map((c) => (c ? process(c.raw, { gainDb: c.gainDb, reverse: c.reverse, normalize }) : null)), [cells, normalize]);
+  const processed = useMemo(() => cells.map((c) => {
+    if (!c) return null;
+    const p = process(c.raw, { gainDb: c.gainDb, reverse: c.reverse, normalize });
+    return c.x2 ? speedDouble(p) : p;
+  }), [cells, normalize]);
+  const pitch = cells.map((c) => (c?.x2 ? OCTAVE_DOWN : 0));
+  const allX2 = cells.some(Boolean) && cells.every((c) => !c || c.x2);
   const last = processed.reduce((n, p, i) => (p ? i : n), -1);
   const slices = processed.slice(0, last + 1).map((p) => p ?? new Int16Array(0));
   const total = slices.reduce((n, s) => n + s.length, 0);
@@ -92,7 +101,7 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
     for (const f of files) {
       if (i >= DRUM_SLICES) { setNote('les fichiers en trop ont été ignorés (24 touches)'); break; }
       try {
-        next[i] = { name: stem(f.name), raw: trimSilence(await decodeMono44k(f)).samples, gainDb: 0, reverse: false };
+        next[i] = { name: stem(f.name), raw: trimSilence(await decodeMono44k(f)).samples, gainDb: 0, reverse: false, x2: false };
         i++;
       } catch { setNote(`${f.name} : format illisible`); }
     }
@@ -111,7 +120,11 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
           const m = a.meta;
           const next: (Cell | null)[] = Array.from({ length: DRUM_SLICES }, (_, i) => {
             const s = markerToFrame(m.start[i] ?? 0), e = markerToFrame(m.end[i] ?? 0);
-            return e > s ? { name: `touche ${i + 1}`, raw: x.slice(s, Math.min(e, x.length)), gainDb: 0, reverse: false } : null;
+            // Une touche déjà réglée une octave plus bas est reprise comme un son ×2.
+            if (e <= s) return null;
+            const part = x.slice(s, Math.min(e, x.length));
+            const x2 = m.pitch[i] === OCTAVE_DOWN;
+            return { name: `touche ${i + 1}`, raw: x2 ? speedHalf(part) : part, gainDb: 0, reverse: false, x2 };
           });
           setCells(next);
           setName(stem(f.name));
@@ -123,12 +136,12 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
     const x = await decodeMono44k(f);
     const parts = mode === 'onsets' ? sliceAtOnsets(x) : sliceEvenly(x, Number(mode));
     setCells(Array.from({ length: DRUM_SLICES }, (_, i) =>
-      parts[i] ? { name: `${stem(f.name)} ${i + 1}`, raw: parts[i]!, gainDb: 0, reverse: false } : null));
+      parts[i] ? { name: `${stem(f.name)} ${i + 1}`, raw: parts[i]!, gainDb: 0, reverse: false, x2: false } : null));
     setName(stem(f.name));
     setNote(`${parts.length} tranche${parts.length > 1 ? 's' : ''} ${mode === 'onsets' ? 'trouvées sur les attaques' : 'égales'}`);
   };
 
-  const build = () => writeAif(buildDrumKit(slices, name));
+  const build = () => writeAif(buildDrumKit(slices, name, { pitch: pitch.slice(0, slices.length) }));
 
   const exportAif = () => {
     const blob = new Blob([build() as Uint8Array<ArrayBuffer>], { type: 'audio/aiff' });
@@ -159,6 +172,8 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
             <button type="button" className="btn" onClick={() => longInput.current?.click()}>découper un long fichier / ouvrir un kit</button>
             <input ref={longInput} type="file" hidden accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importLong(f); }} />
+            <button type="button" className="btn" aria-pressed={allX2} disabled={!filled}
+              onClick={() => setCells((x) => x.map((v) => (v ? { ...v, x2: !allX2 } : v)))}>{allX2 ? 'tout en ×1' : 'tout en ×2'}</button>
             <button type="button" className="btn dashed" disabled={!filled} onClick={() => setCells(Array(DRUM_SLICES).fill(null))}>vider</button>
           </div>
         </div>
@@ -172,13 +187,13 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
           {cells.map((cell, i) => (
             <button key={i} type="button" className={`key ${cell ? 'full' : ''} ${i === sel ? 'sel' : ''} ${over === i ? 'over' : ''}`}
               aria-label={`touche ${i + 1}${cell ? `, ${cell.name}` : ', vide'}`}
-              onClick={() => { setSel(i); if (processed[i]) play(processed[i]!); }}
+              onClick={() => { setSel(i); if (processed[i]) play(processed[i]!, cell?.x2); }}
               onDragOver={(e) => { e.preventDefault(); setOver(i); }}
               onDragLeave={() => setOver(null)}
               onDrop={(e) => { e.preventDefault(); setOver(null); void fillFrom(i, [...e.dataTransfer.files]); }}>
               <span className="key-n">{i + 1}</span>
               <span className="key-name">{cell ? cell.name : '—'}</span>
-              {cell && <span className="key-len">{secs(processed[i]!.length)}</span>}
+              {cell && <span className="key-len">{secs(processed[i]!.length)}{cell.x2 ? ' · ×2' : ''}</span>}
             </button>
           ))}
         </div>
@@ -195,8 +210,9 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
                 <input type="range" min={-18} max={12} step={1} value={c.gainDb} onChange={(e) => update({ gainDb: Number(e.target.value) })} />
               </label>
               <label className="check"><input type="checkbox" checked={c.reverse} onChange={(e) => update({ reverse: e.target.checked })} /> à l’envers</label>
+              <label className="check"><input type="checkbox" checked={c.x2} onChange={(e) => update({ x2: e.target.checked })} /> vitesse ×2 : moitié de place, l’OP-Z la rejoue 12 demi-tons plus bas</label>
               <div className="row wrap">
-                <button type="button" className="btn primary" onClick={() => play(processed[sel]!)}>écouter</button>
+                <button type="button" className="btn primary" onClick={() => play(processed[sel]!, c.x2)}>écouter</button>
                 <button type="button" className="btn" onClick={() => cellInput.current?.click()}>remplacer</button>
                 <button type="button" className="btn dashed" onClick={() => setCells((x) => x.map((v, i) => (i === sel ? null : v)))}>retirer</button>
               </div>
@@ -233,7 +249,7 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
                 </label>
               </div>
               <button type="button" className="btn primary" disabled={!filled || over12 || slot === null || busy}
-                onClick={() => onSend(build(), name, [`${filled} touches, ${secs(total)}`], track, slot!)}>envoyer sur l’OP-Z</button>
+                onClick={() => onSend(build(), name, [`${filled} touches, ${secs(total)}`, ...(cells.some((x) => x?.x2) ? [`${cells.filter((x) => x?.x2).length} touche(s) en ×2, rejouées 12 demi-tons plus bas`] : [])], track, slot!)}>envoyer sur l’OP-Z</button>
               {!options.length && <p className="label">Aucun slot libre sur {DRUM_TRACKS[track]}.</p>}
             </div>
           ) : <p className="label">Connecte l’OP-Z (onglet appareil) pour l’envoyer directement.</p>}

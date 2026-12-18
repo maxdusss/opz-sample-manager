@@ -18,6 +18,13 @@ export const MARKER_PER_FRAME = 2147483647 / DRUM_MAX_FRAMES; // ≈ 4057,98119
 export const frameToMarker = (frame: number): number => Math.round(frame * MARKER_PER_FRAME);
 export const markerToFrame = (marker: number): number => Math.round(marker / MARKER_PER_FRAME);
 
+/**
+ * Pitch d'une touche de kit : 512 par demi-ton, ±48 demi-tons (OP-FREE research/samples.md §8, lu dans le code
+ * de l'OS). −6144 = une octave plus bas = demi-vitesse : le vieux truc MPC60 / SP-1200 du son stocké à ×2.
+ */
+export const PITCH_PER_SEMITONE = 512;
+export const semitonesToPitch = (st: number): number => Math.round(st * PITCH_PER_SEMITONE);
+
 type Params8 = [number, number, number, number, number, number, number, number];
 
 export interface DrumMeta {

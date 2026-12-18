@@ -45,3 +45,35 @@ describe('traitements', () => {
     expect(process(x, { gainDb: -6 })[2]).toBe(Math.round(-2000 * 10 ** (-6 / 20)));
   });
 });
+
+import { speedDouble } from '../src/core/slice';
+import { buildDrumKit } from '../src/core/kit';
+import { parseAif, writeAif } from '../src/core/aif';
+import { isDrum, semitonesToPitch } from '../src/core/op1meta';
+
+describe('vitesse ×2 (truc MPC / SP-1200)', () => {
+  it('divise la longueur par deux', () => {
+    expect(speedDouble(new Int16Array(1001)).length).toBe(501);
+    expect(Array.from(speedDouble(Int16Array.from([100, 300, -50, 50])))).toEqual([200, 0]);
+  });
+
+  it('−12 demi-tons = −6144, écrit dans le JSON de la bonne touche', () => {
+    expect(semitonesToPitch(-12)).toBe(-6144);
+    const k = buildDrumKit([new Int16Array(500), speedDouble(new Int16Array(1000))], 'lofi', { pitch: [0, -6144] });
+    const f = parseAif(writeAif(k));
+    if (!f.meta || !isDrum(f.meta)) throw new Error('pas un kit');
+    expect(f.meta.pitch.slice(0, 3)).toEqual([0, -6144, 0]);
+    expect(f.frames).toBe(1000);
+  });
+});
+
+import { speedHalf } from '../src/core/slice';
+describe('aller-retour ×2', () => {
+  it('speedHalf puis speedDouble rend la même longueur et presque le même son', () => {
+    const x = Int16Array.from({ length: 1000 }, (_, i) => Math.round(Math.sin(i / 20) * 10000));
+    const back = speedDouble(speedHalf(x));
+    expect(back.length).toBe(x.length);
+    const err = Math.max(...Array.from(back, (v, i) => Math.abs(v - x[i]!)));
+    expect(err).toBeLessThan(300);
+  });
+});
