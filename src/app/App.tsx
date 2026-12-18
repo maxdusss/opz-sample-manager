@@ -8,6 +8,7 @@ import { PART_SIZE, ProgressTransport, estimateSeconds } from '../live/progress'
 import { prepareDrum, prepareSynth } from './audio';
 import { IdbBackupStore } from './backups';
 import { KIND_LABEL, type SlotView, TRACKS, counts, slotGrid } from './model';
+import { KitBuilder, type KitTarget } from './KitBuilder';
 
 type Conn = 'off' | 'connecting' | 'live' | 'demo';
 
@@ -20,6 +21,7 @@ interface Ask { summary: string; warnings: string[]; notes: string[]; resolve: (
 
 export function App() {
   const [conn, setConn] = useState<Conn>('off');
+  const [tab, setTab] = useState<'appareil' | 'kits'>('appareil');
   const [plugs, setPlugs] = useState<Doc | null>(null);
   const [slots, setSlots] = useState<Doc | null>(null);
   const [track, setTrack] = useState(0);
@@ -93,13 +95,28 @@ export function App() {
     if (!opz.current || busy || !files.length) return;
     const target = grid.find((s) => s.slot === slot);
     if (target?.locked) { setMessage({ kind: 'error', text: `Ce slot est verrouillé (${KIND_LABEL[target.kind]}).` }); return; }
-    setSel(slot);
-    setMessage(null);
-    setSteps([]);
     setBusy('préparation du son');
     try {
       const prepared = isDrumTrack ? await prepareDrum(files) : await prepareSynth(files[0]!);
-      setBusy('envoi');
+      setBusy(null);
+      await sendPrepared(prepared, track, slot);
+    } catch (e) {
+      setBusy(null);
+      setMessage({ kind: 'error', text: (e as Error).message });
+    }
+  };
+
+  const sendPrepared = async (prepared: { data: Uint8Array; name: string; notes: string[] }, track: number, slot: number) => {
+    if (!opz.current || busy || !plugs || !slots) return;
+    const target = slotGrid(plugs, slots, track).find((s) => s.slot === slot);
+    if (target?.locked) { setMessage({ kind: 'error', text: `Ce slot est verrouillé (${KIND_LABEL[target.kind]}).` }); return; }
+    setTab('appareil');
+    setTrack(track);
+    setSel(slot);
+    setMessage(null);
+    setSteps([]);
+    setBusy('envoi');
+    try {
       const total = Math.ceil(prepared.data.length / PART_SIZE);
       const notes = [...prepared.notes, `envoi estimé : environ ${estimateSeconds(prepared.data.length)} s (${(prepared.data.length / 1024).toFixed(0)} Ko)`];
       let sent = 0;
@@ -135,6 +152,10 @@ export function App() {
     }
   };
 
+  const kitTargets = (t: number): KitTarget[] => (plugs && slots ? slotGrid(plugs, slots, t) : [])
+    .filter((s) => s.kind === 'empty' || s.kind === 'ours')
+    .map((s) => ({ track: t, slot: s.slot, label: s.kind === 'empty' ? 'vide' : `remplacer ${s.name}` }));
+
   const remove = async (s: SlotView) => {
     if (!opz.current || busy || s.kind !== 'ours' || !s.plugId) return;
     const ok = await confirmWith([])(`Retirer « ${s.name} » de ${TRACKS[track]!.label} ${s.slot} ? L’OP-Z efface aussi son fichier.`, []);
@@ -156,10 +177,10 @@ export function App() {
       <header className="top">
         <div className="wordmark">sample/z</div>
         <nav aria-label="Sections" className="tabs">
-          <a href="#" aria-current="page">appareil</a>
-          <a href="#" className="muted">kits</a>
-          <a href="#" className="muted">synth</a>
-          <a href="#" className="muted">bibliothèque</a>
+          <button type="button" className="tab" aria-current={tab === 'appareil' ? 'page' : undefined} onClick={() => setTab('appareil')}>appareil</button>
+          <button type="button" className="tab" aria-current={tab === 'kits' ? 'page' : undefined} onClick={() => setTab('kits')}>kits</button>
+          <span className="tab muted" title="bientôt">synth</span>
+          <span className="tab muted" title="bientôt">bibliothèque</span>
         </nav>
         <div className="status">
           <span className={`dot ${conn === 'live' || conn === 'demo' ? 'on' : ''}`} aria-hidden="true" />
@@ -173,7 +194,14 @@ export function App() {
         </div>
       </header>
 
-      {conn === 'off' && (
+      {tab === 'kits' && (
+        <div className="layout">
+          <KitBuilder connected={!!plugs && !!slots} busy={!!busy} targets={kitTargets}
+            onSend={(data, name, notes, t, slot) => void sendPrepared({ data, name, notes }, t, slot)} />
+        </div>
+      )}
+
+      {tab === 'appareil' && conn === 'off' && (
         <section className="intro">
           <h1>appareil</h1>
           <p>Branche l’OP-Z en USB, <strong>en mode normal</strong> (pas en content mode), puis clique sur <strong>connecter</strong>. Chrome te demandera l’accès aux appareils MIDI.</p>
@@ -182,7 +210,7 @@ export function App() {
         </section>
       )}
 
-      {plugs && slots && (
+      {tab === 'appareil' && plugs && slots && (
         <div className="layout">
           <main className="main">
             <section className="band" aria-label="État">

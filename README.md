@@ -22,6 +22,14 @@ npm run make-test-files -- out    # génère test-kit.aif et test-synth.aif
 
 Le bouton **démo** fait tout cela contre un OP-Z simulé, sans appareil.
 
+### Kit builder (onglet kits)
+
+- 24 touches : glisse des sons sur une touche, ils se placent à partir d'elle. Silences coupés automatiquement.
+- « découper un long fichier » : une boucle ou une prise est coupée sur ses attaques (ou en 8, 16, 24 parts égales).
+  Un .aif OP-1 existant s'ouvre avec ses 24 touches.
+- Par touche : écoute, gain, à l'envers ; normalisation −1 dBFS ; budget de 12 s toujours visible.
+- « exporter le .aif » (pour le content mode) ou « envoyer sur l'OP-Z » directement, sur un slot libre.
+
 ## Règles de sécurité appliquées
 
 - Les samples perso (créés sur l'OP-Z ou importés par le disque) et les moteurs tiers (zoon) sont verrouillés :

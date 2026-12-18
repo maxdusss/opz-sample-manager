@@ -1,0 +1,245 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { parseAif, toMono, writeAif } from '../core/aif';
+import { buildDrumKit } from '../core/kit';
+import { DRUM_MAX_FRAMES, DRUM_SLICES, SAMPLE_RATE, isDrum, markerToFrame } from '../core/op1meta';
+import { process, sliceAtOnsets, sliceEvenly } from '../core/slice';
+import { trimSilence } from '../core/trim';
+import { decodeMono44k } from './audio';
+
+interface Cell { name: string; raw: Int16Array; gainDb: number; reverse: boolean }
+
+export interface KitTarget { track: number; slot: number; label: string }
+
+interface Props {
+  connected: boolean;
+  busy: boolean;
+  targets: (track: number) => KitTarget[];
+  onSend: (data: Uint8Array, name: string, notes: string[], track: number, slot: number) => void;
+}
+
+const DRUM_TRACKS = ['kick', 'snare', 'perc', 'sample'];
+const stem = (n: string) => n.replace(/\.[^.]+$/, '');
+const secs = (frames: number) => (frames / SAMPLE_RATE).toFixed(2).replace('.', ',') + ' s';
+
+let ctx: AudioContext | null = null;
+function play(x: Int16Array) {
+  if (!x.length) return;
+  ctx ??= new AudioContext();
+  const b = ctx.createBuffer(1, x.length, SAMPLE_RATE);
+  const ch = b.getChannelData(0);
+  for (let i = 0; i < x.length; i++) ch[i] = x[i]! / 32768;
+  const s = ctx.createBufferSource();
+  s.buffer = b;
+  s.connect(ctx.destination);
+  s.start();
+}
+
+export function KitBuilder({ connected, busy, targets, onSend }: Props) {
+  const [cells, setCells] = useState<(Cell | null)[]>(() => Array(DRUM_SLICES).fill(null));
+  const [sel, setSel] = useState(0);
+  const [name, setName] = useState('nouveau kit');
+  const [normalize, setNormalize] = useState(true);
+  const [mode, setMode] = useState<'onsets' | '8' | '16' | '24'>('onsets');
+  const [track, setTrack] = useState(0);
+  const [slot, setSlot] = useState<number | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [over, setOver] = useState<number | null>(null);
+  const longInput = useRef<HTMLInputElement>(null);
+  const cellInput = useRef<HTMLInputElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+
+  const processed = useMemo(() => cells.map((c) => (c ? process(c.raw, { gainDb: c.gainDb, reverse: c.reverse, normalize }) : null)), [cells, normalize]);
+  const last = processed.reduce((n, p, i) => (p ? i : n), -1);
+  const slices = processed.slice(0, last + 1).map((p) => p ?? new Int16Array(0));
+  const total = slices.reduce((n, s) => n + s.length, 0);
+  const over12 = total > DRUM_MAX_FRAMES;
+  const filled = cells.filter(Boolean).length;
+  const options = targets(track);
+  useEffect(() => { if (slot !== null && !options.some((o) => o.slot === slot)) setSlot(null); }, [options, slot]);
+
+  // Forme d'onde du kit entier, avec les limites des touches.
+  useEffect(() => {
+    const c = canvas.current;
+    if (!c) return;
+    const w = (c.width = c.clientWidth * devicePixelRatio);
+    const h = (c.height = 96 * devicePixelRatio);
+    const g = c.getContext('2d')!;
+    g.clearRect(0, 0, w, h);
+    const span = Math.max(total, DRUM_MAX_FRAMES);
+    const all = new Int16Array(total);
+    let o = 0;
+    const bounds: number[] = [];
+    for (const s of slices) { all.set(s, o); o += s.length; bounds.push(o); }
+    g.fillStyle = '#000';
+    const per = span / w;
+    for (let x = 0; x < w; x++) {
+      const a = Math.floor(x * per), b = Math.min(total, Math.floor((x + 1) * per));
+      let peak = 0;
+      for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(all[i]!));
+      const ph = (peak / 32768) * (h - 4);
+      if (ph > 0) g.fillRect(x, (h - ph) / 2, 1, Math.max(1, ph));
+    }
+    g.fillStyle = '#fff';
+    for (const b of bounds.slice(0, -1)) g.fillRect(Math.round(b / per), 0, Math.max(1, devicePixelRatio), h);
+    g.fillStyle = '#000';
+    g.fillRect(Math.round(DRUM_MAX_FRAMES / per) - 1, 0, 2 * devicePixelRatio, h); // la limite des 12 s
+  }, [slices, total]);
+
+  const fillFrom = async (start: number, files: File[]) => {
+    setNote(null);
+    const next = [...cells];
+    let i = start;
+    for (const f of files) {
+      if (i >= DRUM_SLICES) { setNote('les fichiers en trop ont été ignorés (24 touches)'); break; }
+      try {
+        next[i] = { name: stem(f.name), raw: trimSilence(await decodeMono44k(f)).samples, gainDb: 0, reverse: false };
+        i++;
+      } catch { setNote(`${f.name} : format illisible`); }
+    }
+    setCells(next);
+    setSel(start);
+  };
+
+  const importLong = async (f: File) => {
+    setNote(null);
+    // Un kit OP-1 existant : on reprend ses 24 tranches telles quelles.
+    if (/\.aiff?$/i.test(f.name)) {
+      try {
+        const a = parseAif(new Uint8Array(await f.arrayBuffer()));
+        if (a.meta && isDrum(a.meta)) {
+          const x = toMono(a);
+          const m = a.meta;
+          const next: (Cell | null)[] = Array.from({ length: DRUM_SLICES }, (_, i) => {
+            const s = markerToFrame(m.start[i] ?? 0), e = markerToFrame(m.end[i] ?? 0);
+            return e > s ? { name: `touche ${i + 1}`, raw: x.slice(s, Math.min(e, x.length)), gainDb: 0, reverse: false } : null;
+          });
+          setCells(next);
+          setName(stem(f.name));
+          setNote('kit OP-1 ouvert : ses 24 touches sont reprises');
+          return;
+        }
+      } catch { /* pas un kit OP-1 : on le découpe comme un fichier audio */ }
+    }
+    const x = await decodeMono44k(f);
+    const parts = mode === 'onsets' ? sliceAtOnsets(x) : sliceEvenly(x, Number(mode));
+    setCells(Array.from({ length: DRUM_SLICES }, (_, i) =>
+      parts[i] ? { name: `${stem(f.name)} ${i + 1}`, raw: parts[i]!, gainDb: 0, reverse: false } : null));
+    setName(stem(f.name));
+    setNote(`${parts.length} tranche${parts.length > 1 ? 's' : ''} ${mode === 'onsets' ? 'trouvées sur les attaques' : 'égales'}`);
+  };
+
+  const build = () => writeAif(buildDrumKit(slices, name));
+
+  const exportAif = () => {
+    const blob = new Blob([build() as Uint8Array<ArrayBuffer>], { type: 'audio/aiff' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'kit'}.aif`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const c = cells[sel];
+  const update = (patch: Partial<Cell>) => setCells((x) => x.map((v, i) => (i === sel && v ? { ...v, ...patch } : v)));
+
+  return (
+    <div className="kits">
+      <section className="stack" aria-labelledby="kit-title">
+        <div className="row wrap">
+          <h1 id="kit-title">kit builder</h1>
+          <div className="row wrap">
+            <label className="field-inline">mode
+              <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
+                <option value="onsets">sur les attaques</option>
+                <option value="8">8 parts égales</option>
+                <option value="16">16 parts égales</option>
+                <option value="24">24 parts égales</option>
+              </select>
+            </label>
+            <button type="button" className="btn" onClick={() => longInput.current?.click()}>découper un long fichier / ouvrir un kit</button>
+            <input ref={longInput} type="file" hidden accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importLong(f); }} />
+            <button type="button" className="btn dashed" disabled={!filled} onClick={() => setCells(Array(DRUM_SLICES).fill(null))}>vider</button>
+          </div>
+        </div>
+
+        <div className="budget">
+          <div className="label row"><span>budget</span><span className={over12 ? 'bad' : ''}>{secs(total)} / 12 s · {filled} / 24 touches</span></div>
+          <canvas ref={canvas} className="wave" aria-label={`Forme d’onde du kit, ${secs(total)}`} role="img" />
+        </div>
+
+        <div className="keys" role="group" aria-label="24 touches">
+          {cells.map((cell, i) => (
+            <button key={i} type="button" className={`key ${cell ? 'full' : ''} ${i === sel ? 'sel' : ''} ${over === i ? 'over' : ''}`}
+              aria-label={`touche ${i + 1}${cell ? `, ${cell.name}` : ', vide'}`}
+              onClick={() => { setSel(i); if (processed[i]) play(processed[i]!); }}
+              onDragOver={(e) => { e.preventDefault(); setOver(i); }}
+              onDragLeave={() => setOver(null)}
+              onDrop={(e) => { e.preventDefault(); setOver(null); void fillFrom(i, [...e.dataTransfer.files]); }}>
+              <span className="key-n">{i + 1}</span>
+              <span className="key-name">{cell ? cell.name : '—'}</span>
+              {cell && <span className="key-len">{secs(processed[i]!.length)}</span>}
+            </button>
+          ))}
+        </div>
+        {note && <p className="label">{note}</p>}
+      </section>
+
+      <section className="detail" aria-labelledby="key-title">
+        <div className="detail-main">
+          <div className="label">touche {sel + 1}</div>
+          <h2 id="key-title">{c ? c.name : 'vide'}</h2>
+          {c ? (
+            <div className="controls">
+              <label className="field">gain : {c.gainDb > 0 ? '+' : ''}{c.gainDb} dB
+                <input type="range" min={-18} max={12} step={1} value={c.gainDb} onChange={(e) => update({ gainDb: Number(e.target.value) })} />
+              </label>
+              <label className="check"><input type="checkbox" checked={c.reverse} onChange={(e) => update({ reverse: e.target.checked })} /> à l’envers</label>
+              <div className="row wrap">
+                <button type="button" className="btn primary" onClick={() => play(processed[sel]!)}>écouter</button>
+                <button type="button" className="btn" onClick={() => cellInput.current?.click()}>remplacer</button>
+                <button type="button" className="btn dashed" onClick={() => setCells((x) => x.map((v, i) => (i === sel ? null : v)))}>retirer</button>
+              </div>
+            </div>
+          ) : (
+            <div className="drop">
+              <p>Glisse un ou plusieurs sons sur les touches : ils se placent à partir de celle-ci.</p>
+              <button type="button" className="btn primary" onClick={() => cellInput.current?.click()}>choisir des fichiers</button>
+            </div>
+          )}
+          <input ref={cellInput} type="file" hidden multiple accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
+            onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; void fillFrom(sel, f); }} />
+        </div>
+
+        <div className="detail-side">
+          <label className="field">nom du kit
+            <input type="text" value={name} maxLength={32} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="check"><input type="checkbox" checked={normalize} onChange={(e) => setNormalize(e.target.checked)} /> normaliser chaque touche (−1 dBFS)</label>
+          <button type="button" className="btn" disabled={!filled || over12} onClick={exportAif}>exporter le .aif</button>
+          {connected ? (
+            <div className="send">
+              <div className="row wrap">
+                <label className="field-inline">piste
+                  <select value={track} onChange={(e) => setTrack(Number(e.target.value))}>
+                    {DRUM_TRACKS.map((t, i) => <option key={t} value={i}>{t}</option>)}
+                  </select>
+                </label>
+                <label className="field-inline">slot
+                  <select value={slot ?? ''} onChange={(e) => setSlot(e.target.value ? Number(e.target.value) : null)}>
+                    <option value="">choisir…</option>
+                    {options.map((o) => <option key={o.slot} value={o.slot}>{o.slot} · {o.label}</option>)}
+                  </select>
+                </label>
+              </div>
+              <button type="button" className="btn primary" disabled={!filled || over12 || slot === null || busy}
+                onClick={() => onSend(build(), name, [`${filled} touches, ${secs(total)}`], track, slot!)}>envoyer sur l’OP-Z</button>
+              {!options.length && <p className="label">Aucun slot libre sur {DRUM_TRACKS[track]}.</p>}
+            </div>
+          ) : <p className="label">Connecte l’OP-Z (onglet appareil) pour l’envoyer directement.</p>}
+          {over12 && <p className="msg error">Le kit dépasse 12 s : retire ou raccourcis des touches.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}
