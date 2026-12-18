@@ -3,6 +3,7 @@ import { parseAif, writeAif } from '../core/aif';
 import { buildDrumKit, buildSynthSample } from '../core/kit';
 import { DRUM_MAX_FRAMES, DRUM_SLICES, SAMPLE_RATE, SYNTH_MAX_FRAMES } from '../core/op1meta';
 import { trimSilence } from '../core/trim';
+import { speedDouble } from '../core/slice';
 
 /** Décode n'importe quel format que lit le navigateur, en mono 16 bits à 44,1 kHz. */
 export async function decodeMono44k(file: File): Promise<Int16Array> {
@@ -75,8 +76,16 @@ export async function prepareDrum(files: File[]): Promise<Prepared> {
   return { data: writeAif(kit), name, seconds: total / SAMPLE_RATE, notes };
 }
 
-/** Sample synth : un fichier, 6 s au plus, joué depuis Do 4 sauf .aif OP-1 qui garde son base_freq. */
-export async function prepareSynth(file: File): Promise<Prepared> {
+/** Do 4 : la note de base par défaut d'un sample synth. */
+export const C4 = 261.625575;
+
+/**
+ * Sample synth : un fichier, 6 s au plus, joué depuis Do 4 sauf .aif OP-1 qui garde son base_freq.
+ * En ×2, le son est stocké accéléré deux fois (12 s tiennent dans 6) et base_freq est doublé : la synthèse de
+ * l'OP-Z (vitesse = 261,626 / base_freq, OP-FREE research/samples.md §8) le rejoue alors une octave plus bas,
+ * à sa hauteur d'origine.
+ */
+export async function prepareSynth(file: File, opts: { x2?: boolean } = {}): Promise<Prepared> {
   if (await isOp1Aif(file)) {
     const data = new Uint8Array(await file.arrayBuffer());
     const f = parseAif(data);
@@ -87,9 +96,16 @@ export async function prepareSynth(file: File): Promise<Prepared> {
   let s = t.samples;
   const saved = t.removedStart + t.removedEnd;
   if (saved > SAMPLE_RATE / 100) notes.push(`silences coupés : ${(saved / SAMPLE_RATE).toFixed(2)} s en moins`);
-  if (s.length > SYNTH_MAX_FRAMES) { s = s.slice(0, SYNTH_MAX_FRAMES); notes.push('coupé à 6 s'); }
-  notes.push('note de base : Do 4 (à régler plus tard)');
-  return { data: writeAif(buildSynthSample(s, stem(file.name), 261.625575)), name: stem(file.name), seconds: s.length / SAMPLE_RATE, notes };
+  const max = opts.x2 ? 2 * SYNTH_MAX_FRAMES : SYNTH_MAX_FRAMES;
+  if (s.length > max) { s = s.slice(0, max); notes.push(`coupé à ${opts.x2 ? 12 : 6} s`); }
+  const seconds = s.length / SAMPLE_RATE;
+  if (opts.x2) {
+    s = speedDouble(s);
+    notes.push('vitesse ×2 : moitié de place, l’OP-Z le rejoue une octave plus bas (note de base Do 5 dans le fichier)');
+  }
+  notes.push('note jouée sur la touche Do : celle du son d’origine (réglage de la hauteur plus tard)');
+  const sample = buildSynthSample(s, stem(file.name), opts.x2 ? 2 * C4 : C4);
+  return { data: writeAif(sample), name: stem(file.name), seconds, notes };
 }
 
 const stem = (n: string) => n.replace(/\.[^.]+$/, '');

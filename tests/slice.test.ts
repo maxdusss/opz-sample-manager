@@ -77,3 +77,13 @@ describe('aller-retour ×2', () => {
     expect(err).toBeLessThan(300);
   });
 });
+
+import { buildSynthSample } from '../src/core/kit';
+describe('sample synth en ×2', () => {
+  it('stocke la moitié des échantillons avec un base_freq doublé', () => {
+    const s = buildSynthSample(speedDouble(new Int16Array(44100 * 10)), 'pad', 2 * 261.625575);
+    const f = parseAif(writeAif(s));
+    expect(f.frames).toBe(44100 * 5); // 10 s de son dans 5 s de stockage, sous la limite de 6 s
+    expect((f.meta as { base_freq?: number }).base_freq).toBeCloseTo(523.25115, 4);
+  });
+});

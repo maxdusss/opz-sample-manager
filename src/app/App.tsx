@@ -22,6 +22,7 @@ interface Ask { summary: string; warnings: string[]; notes: string[]; resolve: (
 export function App() {
   const [conn, setConn] = useState<Conn>('off');
   const [tab, setTab] = useState<'appareil' | 'kits'>('appareil');
+  const [synthX2, setSynthX2] = useState(false);
   const [plugs, setPlugs] = useState<Doc | null>(null);
   const [slots, setSlots] = useState<Doc | null>(null);
   const [track, setTrack] = useState(0);
@@ -97,7 +98,7 @@ export function App() {
     if (target?.locked) { setMessage({ kind: 'error', text: `Ce slot est verrouillé (${KIND_LABEL[target.kind]}).` }); return; }
     setBusy('préparation du son');
     try {
-      const prepared = isDrumTrack ? await prepareDrum(files) : await prepareSynth(files[0]!);
+      const prepared = isDrumTrack ? await prepareDrum(files) : await prepareSynth(files[0]!, { x2: synthX2 });
       setBusy(null);
       await sendPrepared(prepared, track, slot);
     } catch (e) {
@@ -281,7 +282,10 @@ export function App() {
                       onDragOver={(e) => { e.preventDefault(); setDragOver(-1); }}
                       onDragLeave={() => setDragOver(null)}
                       onDrop={(e) => { e.preventDefault(); setDragOver(null); void send([...e.dataTransfer.files], current.slot); }}>
-                      <p><strong>Glisse {isDrumTrack ? 'un ou plusieurs sons (un par touche, 24 au plus, 12 s en tout)' : 'un son (6 s au plus)'}</strong>, ou un .aif OP-1 tout prêt.</p>
+                      <p><strong>Glisse {isDrumTrack ? 'un ou plusieurs sons (un par touche, 24 au plus, 12 s en tout)' : `un son (${synthX2 ? '12' : '6'} s au plus)`}</strong>, ou un .aif OP-1 tout prêt.</p>
+                      {!isDrumTrack && (
+                        <label className="check"><input type="checkbox" checked={synthX2} onChange={(e) => setSynthX2(e.target.checked)} /> vitesse ×2 : jusqu’à 12 s, l’OP-Z le rejoue une octave plus bas, grain lo-fi</label>
+                      )}
                       <button type="button" className="btn primary" disabled={!!busy} onClick={() => fileInput.current?.click()}>choisir des fichiers</button>
                       <input ref={fileInput} type="file" hidden multiple={isDrumTrack} accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
                         onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; void send(f, current.slot); }} />
@@ -369,6 +373,9 @@ function demoFiles() {
   user('samplepacks/user/kick_modular.aif', 1645084134, 0, 6);
   user('samplepacks/user/kicks.aif', 2193839079, 0, 7);
   plugs.engines.push({ memoryslot: 70, path: 'engines/otoh.engine', version: 16 });
+  if (!plugs.engines.some((e: Doc) => e.path === 'engines/synthsampler.engine')) {
+    plugs.engines.push({ memoryslot: 11, path: 'engines/synthsampler.engine', version: 1 }); // présent sur un vrai OP-Z
+  }
   plugs.plugs.push({ engine: 'engines/otoh.engine', flags: 1, id: 62909, samples: '', version: 16 });
   slots.tracks[0].packs.push({ id: 62909, slot: 8 });
   slots.tracks.sort((a: Doc, b: Doc) => a.index - b.index);
