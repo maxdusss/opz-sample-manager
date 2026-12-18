@@ -83,3 +83,5 @@ h1 { font-size: 44px; } h2 { font-size: 30px; }
 select { min-height: 44px; border: 1px solid var(--ink); background: var(--paper); padding: 0 10px; font: 15px 'Barlow', sans-serif; color: var(--ink); }
 .check { display: flex; align-items: center; gap: 8px; font-size: 14px; } .check input { width: 18px; height: 18px; accent-color: #000; }
 .send { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--rule); padding-top: 14px; }
+.stems { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.stem { border: 1px solid var(--ink); padding: 14px; display: flex; flex-direction: column; gap: 10px; }

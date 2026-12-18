@@ -5,6 +5,7 @@ import { DRUM_MAX_FRAMES, DRUM_SLICES, SAMPLE_RATE, isDrum, markerToFrame, semit
 import { process, sliceAtOnsets, sliceEvenly, speedDouble, speedHalf } from '../core/slice';
 import { trimSilence } from '../core/trim';
 import { decodeMono44k } from './audio';
+import { MAX_SECONDS, STEMS, STEM_LABEL, type StemName, type StemProgress, separate } from './stems';
 
 interface Cell { name: string; raw: Int16Array; gainDb: number; reverse: boolean; x2: boolean }
 
@@ -37,6 +38,11 @@ function play(x: Int16Array, x2 = false) {
   s.start();
 }
 
+const stemPct = (p: StemProgress) => p.phase === 'download' ? (p.loaded / p.total) * 100 : p.phase === 'load' ? 100 : p.progress * 100;
+const stemText = (p: StemProgress) => p.phase === 'download'
+  ? `téléchargement du modèle (une seule fois) : ${Math.round(p.loaded / 1e6)} / ${Math.round(p.total / 1e6)} Mo`
+  : p.phase === 'load' ? 'préparation du modèle…' : `séparation : ${Math.round(p.progress * 100)} %`;
+
 export function KitBuilder({ connected, busy, targets, onSend }: Props) {
   const [cells, setCells] = useState<(Cell | null)[]>(() => Array(DRUM_SLICES).fill(null));
   const [sel, setSel] = useState(0);
@@ -47,6 +53,10 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
   const [slot, setSlot] = useState<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [over, setOver] = useState<number | null>(null);
+  const [stems, setStems] = useState<{ name: string; stems: Record<StemName, Int16Array> } | null>(null);
+  const [stemWork, setStemWork] = useState<StemProgress | null>(null);
+  const [stemError, setStemError] = useState<string | null>(null);
+  const stemInput = useRef<HTMLInputElement>(null);
   const longInput = useRef<HTMLInputElement>(null);
   const cellInput = useRef<HTMLInputElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -141,6 +151,35 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
     setNote(`${parts.length} tranche${parts.length > 1 ? 's' : ''} ${mode === 'onsets' ? 'trouvées sur les attaques' : 'égales'}`);
   };
 
+  const runSeparation = async (f: File) => {
+    setStemError(null);
+    setStems(null);
+    setStemWork({ phase: 'separate', progress: 0 });
+    try {
+      const r = await separate(f, (p) => setStemWork(p));
+      setStems({ name: stem(f.name), stems: r.stems });
+      setNote(`séparé en 4 pistes (${r.backend})${r.cut ? ` : seules les ${MAX_SECONDS} premières secondes` : ''}`);
+    } catch (e) {
+      setStemError(`séparation impossible : ${(e as Error).message}`);
+    } finally {
+      setStemWork(null);
+    }
+  };
+
+  const stemToKeys = (s: StemName) => {
+    const x = stems!.stems[s];
+    const parts = mode === 'onsets' ? sliceAtOnsets(x) : sliceEvenly(trimSilence(x).samples, Number(mode));
+    setCells(Array.from({ length: DRUM_SLICES }, (_, i) =>
+      parts[i] ? { name: `${STEM_LABEL[s]} ${i + 1}`, raw: parts[i]!, gainDb: 0, reverse: false, x2: false } : null));
+    setName(`${stems!.name} ${STEM_LABEL[s]}`);
+    setNote(`${STEM_LABEL[s]} : ${parts.length} tranche${parts.length > 1 ? 's' : ''} ${mode === 'onsets' ? 'sur les attaques' : 'égales'}`);
+  };
+
+  const stemToKey = (s: StemName) => {
+    const raw = trimSilence(stems!.stems[s]).samples;
+    setCells((x) => x.map((v, i) => (i === sel ? { name: `${stems!.name} ${STEM_LABEL[s]}`, raw, gainDb: 0, reverse: false, x2: false } : v)));
+  };
+
   const build = () => writeAif(buildDrumKit(slices, name, { pitch: pitch.slice(0, slices.length) }));
 
   const exportAif = () => {
@@ -172,6 +211,9 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
             <button type="button" className="btn" onClick={() => longInput.current?.click()}>découper un long fichier / ouvrir un kit</button>
             <input ref={longInput} type="file" hidden accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importLong(f); }} />
+            <button type="button" className="btn" disabled={!!stemWork} onClick={() => stemInput.current?.click()}>séparer (IA)</button>
+            <input ref={stemInput} type="file" hidden accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void runSeparation(f); }} />
             <button type="button" className="btn" aria-pressed={allX2} disabled={!filled}
               onClick={() => setCells((x) => x.map((v) => (v ? { ...v, x2: !allX2 } : v)))}>{allX2 ? 'tout en ×1' : 'tout en ×2'}</button>
             <button type="button" className="btn dashed" disabled={!filled} onClick={() => setCells(Array(DRUM_SLICES).fill(null))}>vider</button>
@@ -198,6 +240,27 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
           ))}
         </div>
         {note && <p className="label">{note}</p>}
+        {stemWork && (
+          <div className="progress" aria-live="polite">
+            <div className="bar"><div style={{ width: `${stemPct(stemWork)}%` }} /></div>
+            <div className="label">{stemText(stemWork)}</div>
+          </div>
+        )}
+        {stemError && <p className="msg error">{stemError}</p>}
+        {stems && (
+          <div className="stems" role="group" aria-label="Pistes séparées">
+            {STEMS.map((s) => (
+              <div key={s} className="stem">
+                <div><strong>{STEM_LABEL[s]}</strong> <span className="label">{secs(stems.stems[s].length)}</span></div>
+                <div className="row wrap">
+                  <button type="button" className="btn" onClick={() => play(stems.stems[s])}>écouter</button>
+                  <button type="button" className="btn" onClick={() => stemToKeys(s)}>découper en touches</button>
+                  <button type="button" className="btn" onClick={() => stemToKey(s)}>sur la touche {sel + 1}</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="detail" aria-labelledby="key-title">

@@ -29,6 +29,12 @@ Le bouton **démo** fait tout cela contre un OP-Z simulé, sans appareil.
   Un .aif OP-1 existant s'ouvre avec ses 24 touches.
 - Par touche : écoute, gain, à l'envers ; normalisation −1 dBFS ; budget de 12 s toujours visible.
 - « exporter le .aif » (pour le content mode) ou « envoyer sur l'OP-Z » directement, sur un slot libre.
+- « séparer (IA) » : sépare un son en batterie, basse, voix et le reste (HTDemucs via
+  [demucs-web](https://github.com/timcsy/demucs-web), MIT), dans le navigateur, avec WebGPU si possible. Le modèle
+  (~172 Mo) est téléchargé une fois depuis Hugging Face puis gardé en cache ; l'audio ne quitte pas l'ordinateur.
+  Chaque piste se découpe en touches ou se pose sur une touche. 60 s au plus par séparation.
+- Vitesse ×2 (truc MPC60 / SP-1200) : par touche, ou pour un sample synth (jusqu'à 12 s). L'OP-Z rejoue le son une
+  octave plus bas, à sa hauteur d'origine, avec le grain lo-fi.
 
 ## Règles de sécurité appliquées
 
