@@ -1,0 +1,311 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  type Doc, FakeOpz, Opz, PLUGS, SLOTS, VirtualTransport, defaultFiles, dumps, loads, utf8,
+} from '../vendor/opz-core/index.ts';
+import { type Step, installSample, removeOurSample } from '../live/samples';
+import { WebMidiTransport } from '../live/webmidi';
+import { prepareDrum, prepareSynth } from './audio';
+import { IdbBackupStore } from './backups';
+import { KIND_LABEL, type SlotView, TRACKS, counts, slotGrid } from './model';
+
+type Conn = 'off' | 'connecting' | 'live' | 'demo';
+
+const STEP_LABEL: Record<Step, string> = {
+  backup: 'backup des réglages', pack: 'envoi du fichier', probe: 'preuve : l’OP-Z garde le fichier',
+  assign: 'assignation du slot', verify: 'relecture et vérification', done: 'terminé',
+};
+
+interface Ask { summary: string; warnings: string[]; notes: string[]; resolve: (ok: boolean) => void }
+
+export function App() {
+  const [conn, setConn] = useState<Conn>('off');
+  const [plugs, setPlugs] = useState<Doc | null>(null);
+  const [slots, setSlots] = useState<Doc | null>(null);
+  const [track, setTrack] = useState(0);
+  const [sel, setSel] = useState(1);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [log, setLog] = useState<string[]>([]);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [lastBackup, setLastBackup] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
+  const opz = useRef<Opz | null>(null);
+  const midi = useRef<WebMidiTransport | null>(null);
+  const store = useMemo(() => new IdbBackupStore(), []);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const addLog = useCallback((l: string) => setLog((x) => [...x.slice(-300), l]), []);
+
+  const refresh = useCallback(async () => {
+    if (!opz.current) return;
+    const [p, s] = await opz.current.readSettings();
+    setPlugs(loads(p));
+    setSlots(loads(s));
+  }, []);
+
+  const start = async (demo: boolean) => {
+    setConn('connecting');
+    setMessage(null);
+    try {
+      let transport;
+      let clock: (() => number) | undefined;
+      if (demo) {
+        const vt = new VirtualTransport(new FakeOpz(demoFiles()));
+        transport = vt;
+        clock = vt.clock;
+      } else {
+        midi.current = await WebMidiTransport.connect();
+        transport = midi.current;
+      }
+      opz.current = new Opz(transport, { log: addLog, backups: store, confirm: () => true, ...(clock ? { clock } : {}) });
+      await refresh();
+      setConn(demo ? 'demo' : 'live');
+      const lb = await store.latest().catch(() => null);
+      if (lb) setLastBackup(lb.at);
+    } catch (e) {
+      setConn('off');
+      setMessage({ kind: 'error', text: (e as Error).message });
+    }
+  };
+
+  const stop = () => {
+    midi.current?.close();
+    midi.current = null;
+    opz.current = null;
+    setConn('off');
+    setPlugs(null);
+    setSlots(null);
+  };
+
+  const grid: SlotView[] = plugs && slots ? slotGrid(plugs, slots, track) : [];
+  const current = grid.find((s) => s.slot === sel) ?? null;
+  const isDrumTrack = track < 4;
+
+  const confirmWith = (notes: string[]) => (summary: string, warnings: string[]) =>
+    new Promise<boolean>((resolve) => setAsk({ summary, warnings, notes, resolve }));
+
+  const send = async (files: File[], slot: number) => {
+    if (!opz.current || busy || !files.length) return;
+    const target = grid.find((s) => s.slot === slot);
+    if (target?.locked) { setMessage({ kind: 'error', text: `Ce slot est verrouillé (${KIND_LABEL[target.kind]}).` }); return; }
+    setSel(slot);
+    setMessage(null);
+    setSteps([]);
+    setBusy('préparation du son');
+    try {
+      const prepared = isDrumTrack ? await prepareDrum(files) : await prepareSynth(files[0]!);
+      setBusy('envoi');
+      const r = await installSample(opz.current, prepared.data, prepared.name, track, slot, {
+        replace: target?.kind === 'ours',
+        confirm: confirmWith(prepared.notes),
+        onStep: (s) => setSteps((x) => [...x, s]),
+      });
+      if (r.backupId) setLastBackup(new Date().toISOString());
+      await refresh();
+      setMessage(r.ok
+        ? { kind: 'ok', text: `« ${prepared.name} » joue maintenant sur ${TRACKS[track]!.label} ${slot}. Aucun redémarrage nécessaire.` }
+        : { kind: 'error', text: r.errors.join(' ') });
+    } catch (e) {
+      setMessage({ kind: 'error', text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async (s: SlotView) => {
+    if (!opz.current || busy || s.kind !== 'ours' || !s.plugId) return;
+    const ok = await confirmWith([])(`Retirer « ${s.name} » de ${TRACKS[track]!.label} ${s.slot} ? L’OP-Z efface aussi son fichier.`, []);
+    if (!ok) return;
+    setBusy('retrait');
+    try {
+      const done = await removeOurSample(opz.current, s.plugId);
+      await refresh();
+      setMessage(done ? { kind: 'ok', text: `« ${s.name} » retiré.` } : { kind: 'error', text: 'Retrait refusé (voir le journal).' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const c = plugs ? counts(plugs) : null;
+
+  return (
+    <div className="page">
+      <header className="top">
+        <div className="wordmark">sample/z</div>
+        <nav aria-label="Sections" className="tabs">
+          <a href="#" aria-current="page">appareil</a>
+          <a href="#" className="muted">kits</a>
+          <a href="#" className="muted">synth</a>
+          <a href="#" className="muted">bibliothèque</a>
+        </nav>
+        <div className="status">
+          <span className={`dot ${conn === 'live' || conn === 'demo' ? 'on' : ''}`} aria-hidden="true" />
+          <span>{conn === 'live' ? 'OP-Z connecté · direct USB' : conn === 'demo' ? 'mode démo (OP-Z simulé)' : conn === 'connecting' ? 'connexion…' : 'non connecté'}</span>
+          {conn === 'off' || conn === 'connecting'
+            ? <>
+              <button type="button" className="btn primary" disabled={conn === 'connecting'} onClick={() => start(false)}>connecter</button>
+              <button type="button" className="btn" disabled={conn === 'connecting'} onClick={() => start(true)}>démo</button>
+            </>
+            : <button type="button" className="btn" onClick={stop}>déconnecter</button>}
+        </div>
+      </header>
+
+      {conn === 'off' && (
+        <section className="intro">
+          <h1>appareil</h1>
+          <p>Branche l’OP-Z en USB, <strong>en mode normal</strong> (pas en content mode), puis clique sur <strong>connecter</strong>. Chrome te demandera l’accès aux appareils MIDI.</p>
+          <p className="muted">Ferme d’abord l’app OP-Z de TE et zoon : deux outils connectés en même temps se marchent dessus.</p>
+          {message && <p className={`msg ${message.kind}`}>{message.text}</p>}
+        </section>
+      )}
+
+      {plugs && slots && (
+        <div className="layout">
+          <main className="main">
+            <section className="band" aria-label="État">
+              <div>
+                <div className="label">dernier backup</div>
+                <div className="big">{lastBackup ? new Date(lastBackup).toLocaleString('fr-CA', { dateStyle: 'short', timeStyle: 'short' }) : 'aucun'}</div>
+              </div>
+              <div className="meter">
+                <div className="label row"><span>plugs sur l’appareil</span><span>{c!.plugs} / 200</span></div>
+                <div className="bar"><div style={{ width: `${Math.min(100, (c!.plugs / 200) * 100)}%` }} /></div>
+                <div className="label">{c!.user} samples perso · {c!.ours} envoyés ici</div>
+              </div>
+              <button type="button" className="btn" disabled={!!busy} onClick={() => refresh()}>relire</button>
+            </section>
+
+            <section aria-labelledby="slots-title" className="stack">
+              <h1 id="slots-title">slots</h1>
+              <div className="groups">
+                {(['drums', 'synths'] as const).map((g) => (
+                  <div key={g} className="group">
+                    <span className="label">{g}</span>
+                    <div className="pills">
+                      {TRACKS.filter((t) => t.group === g).map((t) => (
+                        <button key={t.index} type="button" aria-pressed={t.index === track}
+                          className={`pill ${t.index === track ? 'on' : ''}`} onClick={() => { setTrack(t.index); setSel(1); }}>{t.label}</button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid">
+                {grid.map((s) => (
+                  <button key={s.slot} type="button"
+                    className={`card k-${s.kind} ${s.slot === sel ? 'sel' : ''} ${dragOver === s.slot ? 'over' : ''}`}
+                    aria-label={`slot ${s.slot}, ${KIND_LABEL[s.kind]}, ${s.name}`}
+                    onClick={() => setSel(s.slot)}
+                    onDragOver={(e) => { if (!s.locked) { e.preventDefault(); setDragOver(s.slot); } }}
+                    onDragLeave={() => setDragOver(null)}
+                    onDrop={(e) => { e.preventDefault(); setDragOver(null); void send([...e.dataTransfer.files], s.slot); }}>
+                    <span className="card-top"><span>{s.slot}</span>{s.locked && <Lock />}</span>
+                    <span className="card-bottom">
+                      <span className="kind">{KIND_LABEL[s.kind]}</span>
+                      <span className="name" title={s.name}>{s.name}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="legend">
+                <span><i className="sw k-user" />perso</span><span><i className="sw k-ours" />envoyé ici</span>
+                <span><i className="sw k-te" />usine / moteur TE</span><span><i className="sw k-custom" />moteur tiers, verrouillé</span>
+                <span><i className="sw k-empty" />vide</span>
+              </div>
+            </section>
+
+            {current && (
+              <section className="detail" aria-labelledby="detail-title">
+                <div className="detail-main">
+                  <div className="label">{TRACKS[track]!.label} {current.slot} · {KIND_LABEL[current.kind]}{current.plugId ? ` · plug ${current.plugId}` : ''}</div>
+                  <h2 id="detail-title">{current.name}</h2>
+                  {current.samples && <p className="muted mono">{current.samples}</p>}
+                  {current.kind === 'user' && <p>Un de tes samples perso. L’outil ne le remplace jamais : il serait effacé de l’OP-Z.</p>}
+                  {current.kind === 'custom' && <p>Un moteur tiers (zoon). Verrouillé : il se gère depuis zoon.</p>}
+                  {(current.kind === 'te' || current.kind === 'factory') && <p>Son d’usine. Pour l’instant, l’outil n’écrit que dans les slots vides ou dans ceux qu’il a lui-même remplis.</p>}
+                  {(current.kind === 'empty' || current.kind === 'ours') && (
+                    <div
+                      className={`drop ${dragOver === -1 ? 'over' : ''}`}
+                      onDragOver={(e) => { e.preventDefault(); setDragOver(-1); }}
+                      onDragLeave={() => setDragOver(null)}
+                      onDrop={(e) => { e.preventDefault(); setDragOver(null); void send([...e.dataTransfer.files], current.slot); }}>
+                      <p><strong>Glisse {isDrumTrack ? 'un ou plusieurs sons (un par touche, 24 au plus, 12 s en tout)' : 'un son (6 s au plus)'}</strong>, ou un .aif OP-1 tout prêt.</p>
+                      <button type="button" className="btn primary" disabled={!!busy} onClick={() => fileInput.current?.click()}>choisir des fichiers</button>
+                      <input ref={fileInput} type="file" hidden multiple={isDrumTrack} accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
+                        onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; void send(f, current.slot); }} />
+                    </div>
+                  )}
+                </div>
+                <div className="detail-side">
+                  {current.kind === 'ours' && <button type="button" className="btn dashed" disabled={!!busy} onClick={() => remove(current)}>retirer</button>}
+                  {(busy || steps.length > 0) && (
+                    <ol className="steps" aria-live="polite">
+                      {(['backup', 'pack', 'probe', 'assign', 'verify'] as Step[]).map((st) => (
+                        <li key={st} className={steps.includes(st) ? (steps.at(-1) === st && busy ? 'now' : 'done') : ''}>{STEP_LABEL[st]}</li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {message && <p className={`msg ${message.kind}`} role="status">{message.text}</p>}
+
+            <details className="log">
+              <summary>journal ({log.length})</summary>
+              <pre>{log.join('\n')}</pre>
+            </details>
+          </main>
+        </div>
+      )}
+
+      {ask && (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="ask-title">
+          <div className="sheet">
+            <h2 id="ask-title">confirmer</h2>
+            <p>{ask.summary}</p>
+            {ask.notes.length > 0 && <ul>{ask.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+            {ask.warnings.length > 0 && <ul className="warn">{ask.warnings.map((n) => <li key={n}>{n}</li>)}</ul>}
+            <p className="muted">Un backup des réglages vient d’être pris. Rien n’est écrit avant ton accord.</p>
+            <div className="row">
+              <button type="button" className="btn" onClick={() => { ask.resolve(false); setAsk(null); }}>annuler</button>
+              <button type="button" className="btn primary" onClick={() => { ask.resolve(true); setAsk(null); }}>écrire sur l’OP-Z</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Lock() {
+  return (
+    <svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <rect x="2" y="8" width="12" height="9" /><path d="M5 8V5a3 3 0 0 1 6 0v3" />
+    </svg>
+  );
+}
+
+/** OP-Z simulé pour la démo : la disposition de l'OP-Z de Max, en abrégé. */
+function demoFiles() {
+  const f = defaultFiles();
+  const plugs = loads(f.get(PLUGS)!);
+  const slots = loads(f.get(SLOTS)!);
+  const user = (path: string, id: number, track: number, slot: number) => {
+    plugs.plugs.push({ engine: 'engines/sampleplayergain.engine', flags: 2, id, samples: path, version: 1 });
+    f.set(path, utf8('FORM-user'));
+    slots.tracks.find((t: Doc) => t.index === track)?.packs.push({ id, slot })
+      ?? slots.tracks.push({ index: track, packs: [{ id, slot }] });
+  };
+  user('samplepacks/user/kick_modular.aif', 1645084134, 0, 6);
+  user('samplepacks/user/kicks.aif', 2193839079, 0, 7);
+  plugs.engines.push({ memoryslot: 70, path: 'engines/otoh.engine', version: 16 });
+  plugs.plugs.push({ engine: 'engines/otoh.engine', flags: 1, id: 62909, samples: '', version: 16 });
+  slots.tracks[0].packs.push({ id: 62909, slot: 8 });
+  slots.tracks.sort((a: Doc, b: Doc) => a.index - b.index);
+  f.set(PLUGS, utf8(dumps(plugs)));
+  f.set(SLOTS, utf8(dumps(slots)));
+  return f;
+}

@@ -1,0 +1,76 @@
+// Construction et vérification de kits drum et de samples synth.
+
+import { type AifFile } from './aif';
+import {
+  DRUM_MAX_FRAMES, DRUM_SLICES, MARKER_PER_FRAME, SAMPLE_RATE, SYNTH_MAX_FRAMES,
+  type DrumMeta, type SynthMeta, defaultDrumMeta, defaultSynthMeta, frameToMarker, isDrum,
+} from './op1meta';
+
+export interface BuiltSample {
+  samples: Int16Array;
+  meta: DrumMeta | SynthMeta;
+}
+
+/**
+ * Concatène jusqu'à 24 tranches mono 44,1 kHz en un kit.
+ * La tranche i est jouée par la touche i de l'OP-Z.
+ */
+export function buildDrumKit(slices: Int16Array[], name: string): BuiltSample {
+  if (slices.length === 0) throw new Error('Aucune tranche');
+  if (slices.length > DRUM_SLICES) throw new Error(`${slices.length} tranches : 24 au maximum`);
+  const total = slices.reduce((s, x) => s + x.length, 0);
+  if (total > DRUM_MAX_FRAMES) {
+    throw new Error(`Kit de ${(total / SAMPLE_RATE).toFixed(2)} s : 12 s au maximum`);
+  }
+  const samples = new Int16Array(total);
+  const meta = defaultDrumMeta(name);
+  let pos = 0;
+  slices.forEach((s, i) => {
+    samples.set(s, pos);
+    meta.start[i] = frameToMarker(pos);
+    pos += s.length;
+    meta.end[i] = frameToMarker(pos);
+  });
+  return { samples, meta };
+}
+
+export function buildSynthSample(samples: Int16Array, name: string, baseFreq: number): BuiltSample {
+  if (samples.length > SYNTH_MAX_FRAMES) {
+    throw new Error(`Sample de ${(samples.length / SAMPLE_RATE).toFixed(2)} s : 6 s au maximum`);
+  }
+  return { samples, meta: defaultSynthMeta(name, baseFreq) };
+}
+
+export interface Problem {
+  level: 'error' | 'warning';
+  message: string;
+}
+
+/** Vérifie qu'un fichier lu sera accepté par l'OP-Z. */
+export function checkForOpz(f: AifFile, track: 'drum' | 'synth'): Problem[] {
+  const p: Problem[] = [];
+  const err = (message: string) => p.push({ level: 'error', message });
+  const warn = (message: string) => p.push({ level: 'warning', message });
+
+  if (f.channels !== 1) err(`${f.channels} canaux : l'OP-Z attend du mono`);
+  if (f.sampleRate !== SAMPLE_RATE) err(`${f.sampleRate} Hz : 44 100 Hz attendus`);
+  if (!f.meta) { err('Pas de métadonnées op-1 (chunk APPL)'); return p; }
+
+  if (track === 'drum') {
+    if (!isDrum(f.meta)) { err(`Sample de type « ${f.meta.type} » sur une piste drum`); return p; }
+    if (f.frames > DRUM_MAX_FRAMES) err(`Durée ${(f.frames / SAMPLE_RATE).toFixed(2)} s : 12 s au maximum`);
+    const m = f.meta;
+    if (m.start.length !== DRUM_SLICES || m.end.length !== DRUM_SLICES) err('start/end doivent avoir 24 valeurs');
+    const limit = f.frames * MARKER_PER_FRAME * 1.0001 + 1;
+    m.end.forEach((e, i) => {
+      if (e > limit) err(`Tranche ${i + 1} dépasse la fin de l'audio`);
+      if (e < (m.start[i] ?? 0)) warn(`Tranche ${i + 1} : fin avant le début`);
+    });
+  } else {
+    if (isDrum(f.meta)) { err('Kit drum sur une piste synth'); return p; }
+    if (f.meta.type !== 'sampler') err(`Type « ${f.meta.type} » : un sample synth doit être « sampler »`);
+    if (f.frames > SYNTH_MAX_FRAMES) err(`Durée ${(f.frames / SAMPLE_RATE).toFixed(2)} s : 6 s au maximum`);
+    if (!f.meta.base_freq) warn('base_freq absent : la hauteur jouée sera arbitraire');
+  }
+  return p;
+}

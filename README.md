@@ -1,0 +1,60 @@
+# sample/z — gestionnaire de samples OP-Z
+
+Web app (Chrome ou Edge) qui envoie des samples sur l'OP-Z **en direct par USB, sans content mode ni redémarrage**,
+et codec .aif OP-1 en TypeScript.
+
+```
+npm install
+npm run dev                       # ouvre http://localhost:5180 dans le navigateur
+npm test                          # tests ; OPZ_DISK=<copie du disque> pour les tests sur tes fichiers
+npm run make-test-files -- out    # génère test-kit.aif et test-synth.aif
+```
+
+## Utilisation
+
+1. Ferme l'app OP-Z de TE, zoon et tout autre outil connecté à l'OP-Z.
+2. Branche l'OP-Z en USB, en **mode normal**. Ouvre l'app dans Chrome, clique sur **connecter** et accepte l'accès MIDI.
+3. Choisis une piste et un slot **vide**, puis glisse un ou plusieurs sons dessus (ou « choisir des fichiers »).
+   Piste drum : un fichier par touche, 24 au plus, 12 s en tout. Piste synth : un son de 6 s au plus. Un .aif OP-1
+   tout prêt est envoyé tel quel.
+4. Confirme. L'outil fait un backup, envoie le fichier, vérifie que l'OP-Z l'a gardé, assigne le slot et relit tout.
+   Le son joue tout de suite.
+
+Le bouton **démo** fait tout cela contre un OP-Z simulé, sans appareil.
+
+## Règles de sécurité appliquées
+
+- Les samples perso (créés sur l'OP-Z ou importés par le disque) et les moteurs tiers (zoon) sont verrouillés :
+  jamais remplacés ni retirés.
+- On n'écrit que dans un slot vide ou dans un slot qu'on a nous-mêmes rempli (plugs 61400-61499).
+- Nos packs vont dans `samplepacks/opzk_<nom>.aif`, hors du nettoyage du content mode et du budget de 24 Mo.
+- Backup des réglages (IndexedDB) avant chaque écriture ; carte des slots restaurée si la relecture diffère.
+
+## Code
+
+- `src/core/` : codec .aif OP-1, kits, lecture des slots du content mode
+- `src/live/samples.ts` : envoi direct (port de `samples_install` d'OP-FREE), `webmidi.ts` : transport Web MIDI
+- `src/app/` : l'interface (React)
+- `src/vendor/opz-core/` : le cœur TypeScript d'[OP-FREE](https://github.com/mutlisensor/op-free), licence MIT
+
+## Contenu
+
+- `src/core/aif.ts` : lecture AIFF et AIFF-C `sowt`, écriture AIFF comme l'OP-Z
+- `src/core/op1meta.ts` : JSON op-1 (drum et synth), valeurs par défaut, échelle des marqueurs
+- `src/core/kit.ts` : construction de kits (24 tranches, 12 s) et de samples synth (6 s), vérification avant écriture
+- `src/core/slots.ts` : grille 8 × 10 à partir de `samplepacks/`, types de slots, verrouillage des moteurs zoon
+
+## Format confirmé sur l'OP-Z (OS 1.2.45)
+
+- Mono, 16 bits, 44 100 Hz. AIFF big-endian (écrit par l'appareil) et AIFF-C `sowt` (Drum Utility) sont acceptés tous les deux.
+- Chunk `APPL` = `op-1` + JSON. L'appareil trie les clés et écrit `{ "k" : v, ... } `.
+- Marqueurs `start` / `end` = frame × (2³¹ − 1) / 529 200. La pleine durée de 12 s vaut 2³¹ − 1.
+- Kits enregistrés sur l'appareil : `drum_version` 3, `editable: true`, `playmode` 16384. Ceux du Drum Utility : `drum_version` 2, `playmode` 4096.
+- Sample synth : `type: "sampler"`, `synth_version` 2, `base_freq` en Hz.
+
+## Règles du disque
+
+- Un slot = un dossier `samplepacks/<piste>/<01-10>/`, avec un seul pack. Les fichiers en trop vont dans `rejected/`.
+- `~nom.aif` de 0 octet = pack déjà stocké dans l'appareil (usine ou doublon). Ces fichiers ne comptent pas dans le budget.
+- `~id.engine` = moteur de TE. `~id.engi` = moteur tiers. Les ID 629xx sont ceux de zoon : 62909 = otoh, 62905 = nioh.
+- Budget total : 24 Mo de samples. Le journal `import.log` donne l'espace utilisé et les refus (ex. « invalid synth sample »).
