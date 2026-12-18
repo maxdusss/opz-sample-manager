@@ -4,6 +4,7 @@ import {
 } from '../vendor/opz-core/index.ts';
 import { type Step, installSample, removeOurSample } from '../live/samples';
 import { WebMidiTransport } from '../live/webmidi';
+import { PART_SIZE, ProgressTransport, estimateSeconds } from '../live/progress';
 import { prepareDrum, prepareSynth } from './audio';
 import { IdbBackupStore } from './backups';
 import { KIND_LABEL, type SlotView, TRACKS, counts, slotGrid } from './model';
@@ -30,6 +31,8 @@ export function App() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [lastBackup, setLastBackup] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
+  const [progress, setProgress] = useState<{ sent: number; total: number; started: number } | null>(null);
+  const counter = useRef<ProgressTransport | null>(null);
   const opz = useRef<Opz | null>(null);
   const midi = useRef<WebMidiTransport | null>(null);
   const store = useMemo(() => new IdbBackupStore(), []);
@@ -58,7 +61,8 @@ export function App() {
         midi.current = await WebMidiTransport.connect();
         transport = midi.current;
       }
-      opz.current = new Opz(transport, { log: addLog, backups: store, confirm: () => true, ...(clock ? { clock } : {}) });
+      counter.current = new ProgressTransport(transport);
+      opz.current = new Opz(counter.current, { log: addLog, backups: store, confirm: () => true, ...(clock ? { clock } : {}) });
       await refresh();
       setConn(demo ? 'demo' : 'live');
       const lb = await store.latest().catch(() => null);
@@ -96,11 +100,29 @@ export function App() {
     try {
       const prepared = isDrumTrack ? await prepareDrum(files) : await prepareSynth(files[0]!);
       setBusy('envoi');
+      const total = Math.ceil(prepared.data.length / PART_SIZE);
+      const notes = [...prepared.notes, `envoi estimé : environ ${estimateSeconds(prepared.data.length)} s (${(prepared.data.length / 1024).toFixed(0)} Ko)`];
+      let sent = 0;
       const r = await installSample(opz.current, prepared.data, prepared.name, track, slot, {
         replace: target?.kind === 'ours',
-        confirm: confirmWith(prepared.notes),
-        onStep: (s) => setSteps((x) => [...x, s]),
+        confirm: confirmWith(notes),
+        onStep: (s) => {
+          setSteps((x) => [...x, s]);
+          if (counter.current) {
+            if (s === 'pack') {
+              const started = performance.now();
+              sent = 0;
+              setProgress({ sent: 0, total, started });
+              counter.current.onPart = () => { sent += 1; if (sent % 10 === 0 || sent >= total) setProgress({ sent, total, started }); };
+            } else {
+              counter.current.onPart = null;
+              setProgress(null);
+            }
+          }
+        },
       });
+      if (counter.current) counter.current.onPart = null;
+      setProgress(null);
       if (r.backupId) setLastBackup(new Date().toISOString());
       await refresh();
       setMessage(r.ok
@@ -240,6 +262,16 @@ export function App() {
                 </div>
                 <div className="detail-side">
                   {current.kind === 'ours' && <button type="button" className="btn dashed" disabled={!!busy} onClick={() => remove(current)}>retirer</button>}
+                  {progress && (
+                    <div className="progress" aria-live="polite">
+                      <div className="bar"><div style={{ width: `${Math.min(100, (progress.sent / progress.total) * 100)}%` }} /></div>
+                      <div className="label row">
+                        <span>{Math.min(100, Math.round((progress.sent / progress.total) * 100))} %</span>
+                        <span>{eta(progress)}</span>
+                      </div>
+                      <p className="hint">L’OP-Z affiche des lignes bleues pendant l’envoi. Ne le débranche pas et ne ferme pas cet onglet.</p>
+                    </div>
+                  )}
                   {(busy || steps.length > 0) && (
                     <ol className="steps" aria-live="polite">
                       {(['backup', 'pack', 'probe', 'assign', 'verify'] as Step[]).map((st) => (
@@ -278,6 +310,13 @@ export function App() {
       )}
     </div>
   );
+}
+
+function eta(p: { sent: number; total: number; started: number }) {
+  const elapsed = (performance.now() - p.started) / 1000;
+  if (p.sent < 20) return 'calcul…';
+  const left = Math.max(0, Math.round((elapsed / p.sent) * (p.total - p.sent)));
+  return left > 0 ? `environ ${left} s restantes` : 'enregistrement…';
 }
 
 function Lock() {
