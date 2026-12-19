@@ -9,6 +9,7 @@ import {
 import { toInt16, trimBounds } from '../core/varispeed';
 import { decodeMono44k } from './audio';
 import { droppedFiles } from '../library/drag';
+import { onStopAudio } from './stopAudio';
 import { download } from './backups';
 import type { KitTarget } from './KitBuilder';
 
@@ -215,6 +216,8 @@ export function Synth({ active, connected, busy, targets, onStage, incoming }: P
     voices.current.clear();
     setHeld(new Set());
   }
+
+  useEffect(() => onStopAudio(() => stopAll()), []);
 
   useEffect(() => {
     if (!active) { stopAll(); return; }

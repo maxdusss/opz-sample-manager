@@ -9,6 +9,7 @@ import {
 } from '../library/store';
 import { endLibraryDrag, startLibraryDrag } from '../library/drag';
 import { aiffToAudioBuffer, isAiff } from '../core/aiffpcm';
+import { onStopAudio } from './stopAudio';
 
 interface Props {
   mode: 'full' | 'side';
@@ -106,6 +107,7 @@ export function Library({ mode, onAddToKit }: Props) {
   }, []);
 
   useEffect(() => { localStorage.setItem('samplez-open', JSON.stringify([...open])); }, [open]);
+  useEffect(() => onStopAudio(() => { previewToken.current++; stopPreview(); setPreview((p) => (p ? { ...p, started: null } : p)); }), []);
 
   useEffect(() => {
     const el = list.current;

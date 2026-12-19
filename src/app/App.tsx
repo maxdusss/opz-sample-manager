@@ -22,6 +22,7 @@ import { BackupPanel } from './BackupPanel';
 import { Library } from './Library';
 import { Sampler } from './Sampler';
 import { Synth } from './Synth';
+import { stopAllAudio } from './stopAudio';
 import { SetsPanel } from './SetsPanel';
 import { listSets, savePack } from './store';
 import { oursInSets } from '../live/sets';
@@ -45,6 +46,7 @@ export function App() {
   const [browser, setBrowser] = useState(() => localStorage.getItem('samplez-browser') === '1');
   const [incoming, setIncoming] = useState<{ files: File[]; nonce: number } | null>(null);
   useEffect(() => { localStorage.setItem('samplez-browser', browser ? '1' : '0'); }, [browser]);
+  useEffect(() => { stopAllAudio(); }, [tab]);
   const [synthX2, setSynthX2] = useState(false);
   const [showBackup, setShowBackup] = useState(false);
   const [showSets, setShowSets] = useState(false);

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { RPM_33_TO_45, encodeWav, rateOf, toInt16, trimBounds, varispeed } from '../core/varispeed';
 import { decodeMono44k } from './audio';
 import { droppedFiles } from '../library/drag';
+import { onStopAudio } from './stopAudio';
 import { download } from './backups';
 
 interface Props {
@@ -202,6 +203,7 @@ export function Sampler({ onToKit, onToSynth }: Props) {
     setPlaying(true);
   };
 
+  useEffect(() => onStopAudio(() => stopPlayback()), []);
   useEffect(() => { if (player.current) player.current.playbackRate.value = rateOf(pitch); }, [pitch]);
   useEffect(() => { if (player.current) player.current.loop = loop; }, [loop]);
   useEffect(() => () => { disconnect(); stopPlayback(); void ctx.current?.close(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -419,12 +421,12 @@ export function Sampler({ onToKit, onToSynth }: Props) {
             <div className="out">
               <h3>kit</h3>
               <p className="label">Ouvre la sélection dans l’éditeur de découpe du kit builder, sur la première touche libre.</p>
-              <button type="button" className="btn primary" onClick={() => onToKit(name || 'sample', result())}>→ découper dans le kit</button>
+              <button type="button" className="btn primary" onClick={() => { stopPlayback(); onToKit(name || 'sample', result()); }}>→ découper dans le kit</button>
             </div>
             <div className="out">
               <h3>synth</h3>
               <p className="label">Ouvre la sélection dans l’éditeur synth : note de base détectée, boucle, clavier pour l’essayer.</p>
-              <button type="button" className="btn primary" onClick={() => onToSynth(name || 'sample', result())}>→ ouvrir dans synth</button>
+              <button type="button" className="btn primary" onClick={() => { stopPlayback(); onToSynth(name || 'sample', result()); }}>→ ouvrir dans synth</button>
             </div>
             <div className="out">
               <h3>fichier</h3>

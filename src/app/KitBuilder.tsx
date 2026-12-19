@@ -1,4 +1,5 @@
 import { type SavedKit, deleteKit, listKits, saveKit } from './store';
+import { onStopAudio } from './stopAudio';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { droppedFiles } from '../library/drag';
 import { parseAif, toMono, writeAif } from '../core/aif';
@@ -116,6 +117,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     setRemoved({ index: i, cell });
     if (source?.pad?.index === i) setSource(null);
   };
+  useEffect(() => onStopAudio(stopVoice), []);
   const [onsets, setOnsets] = useState<OnsetSettings>(() => {
     try { return { ...DEFAULT_ONSETS, ...JSON.parse(localStorage.getItem('samplez-onsets') ?? '{}') }; } catch { return DEFAULT_ONSETS; }
   });
