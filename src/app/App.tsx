@@ -233,9 +233,9 @@ export function App() {
         <nav aria-label="Sections" className="tabs">
           <button type="button" className="tab" aria-current={tab === 'appareil' ? 'page' : undefined} onClick={() => setTab('appareil')}>appareil</button>
           <button type="button" className="tab" aria-current={tab === 'kits' ? 'page' : undefined} onClick={() => setTab('kits')}>kits</button>
-          <button type="button" className="tab" aria-current={tab === 'sampler' ? 'page' : undefined} onClick={() => setTab('sampler')}>sampler</button>
           <button type="button" className="tab" aria-current={tab === 'synth' ? 'page' : undefined} onClick={() => setTab('synth')}>synth</button>
           <button type="button" className="tab" aria-current={tab === 'bibliothèque' ? 'page' : undefined} onClick={() => setTab('bibliothèque')}>bibliothèque</button>
+          <button type="button" className="tab" aria-current={tab === 'sampler' ? 'page' : undefined} onClick={() => setTab('sampler')}>sampler</button>
           {tab !== 'bibliothèque' && (
             <button type="button" className="chip browser-toggle" aria-pressed={browser} onClick={() => setBrowser((b) => !b)}
               title="Afficher la bibliothèque à gauche">navigateur</button>
