@@ -75,13 +75,18 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   useEffect(() => { setOverride(new Map()); }, [state?.readAt]);
 
   // -- MIDI en direct : notes (activité), molettes (réglages, piste suivie), horloge (tempo, lecture) ---------------
+  // Les compteurs de l'horloge vivent hors du rendu : l'abonnement est refait à chaque rendu (il lit `follow`).
+  const clock = useRef({ clocks: 0, last: 0, interval: 0, at: 0, synced: false });
+  const [noteAt, setNoteAt] = useState(0);
   useEffect(() => {
     if (!active) return;
-    let clocks = 0, last = 0, interval = 0;
+    const c = clock.current;
     const on = (e: Event) => {
       const m = (e as CustomEvent<LiveMidi>).detail;
-      if (m.kind === 'note') setHits((h) => new Map(h).set(m.channel - 1, Date.now()));
-      else if (m.kind === 'cc' && m.cc >= 1 && m.cc <= 16) {
+      if (m.kind === 'note') { setHits((h) => new Map(h).set(m.channel - 1, Date.now())); setNoteAt(Date.now()); }
+      else if (m.kind === 'cc' && m.cc === 123) { // l'OP-Z envoie « all notes off » sur les 16 canaux à l'arrêt
+        setTransport((x) => (x.playing ? { ...x, playing: false } : x));
+      } else if (m.kind === 'cc' && m.cc >= 1 && m.cc <= 16) {
         const t = m.channel - 1;
         const param = CC_PARAMS[m.cc - 1]!;
         if (follow) setSel(t);
@@ -92,15 +97,18 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
           next[proj.PARAMS.indexOf(param)] = ccToByte(m.value);
           return new Map(o).set(t, next);
         });
-      } else if (m.kind === 'start') { clocks = 0; setTransport((x) => ({ ...x, playing: true, clocks: 0 })); }
+      } else if (m.kind === 'start') { c.clocks = 0; c.synced = true; setTransport((x) => ({ ...x, playing: true, clocks: 0 })); }
       else if (m.kind === 'continue') setTransport((x) => ({ ...x, playing: true }));
       else if (m.kind === 'stop') setTransport((x) => ({ ...x, playing: false }));
       else if (m.kind === 'clock') {
         const t = performance.now();
-        if (last) interval = interval ? interval * 0.9 + (t - last) * 0.1 : t - last;
-        last = t;
-        clocks++;
-        if (clocks % 6 === 0) setTransport((x) => ({ ...x, clocks, bpm: interval ? 60000 / (interval * 24) : null }));
+        if (c.last && t - c.last < 500) c.interval = c.interval ? c.interval * 0.9 + (t - c.last) * 0.1 : t - c.last;
+        c.last = t;
+        c.at = Date.now();
+        c.clocks++;
+        if (c.clocks % 6 === 0) {
+          setTransport((x) => ({ ...x, clocks: c.clocks, bpm: c.interval ? 60000 / (c.interval * 24) : null }));
+        }
       }
     };
     liveMidi.addEventListener('midi', on);
@@ -197,6 +205,11 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
           <span>tempo <strong>{transport.bpm ? Math.round(transport.bpm) : '—'}</strong></span>
           <span>{transport.playing ? '▶ lecture' : '■ arrêt'}</span>
         </span>
+        {!demo && state?.connected && !clock.current.at && Date.now() - noteAt < 4000 && (
+          <span className="label screen-hint" title="Réglages MIDI de l’OP-Z (manuel p.57) : tiens tempo + écran ; la touche 5 active l’envoi de l’horloge (clock out).">
+            pas d’horloge MIDI reçue : sur l’OP-Z, tiens tempo + écran puis appuie sur 5 (clock out)
+          </span>
+        )}
         <span className="row" style={{ marginLeft: 'auto' }}>
           <label className="check"><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> suivre la piste de l’OP-Z</label>
           <button type="button" className="btn small" disabled={paused || !state?.connected} onClick={() => session.current?.refresh()}>relire</button>
