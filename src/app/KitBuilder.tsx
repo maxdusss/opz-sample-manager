@@ -63,6 +63,14 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
   const stemInput = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState<{ name: string; x: Int16Array; pad?: { index: number; gainDb: number; x2: boolean } } | null>(null);
   const slicePanel = useRef<HTMLElement>(null);
+  const [removed, setRemoved] = useState<{ index: number; cell: Cell } | null>(null);
+  const clearKey = (i: number) => {
+    const cell = cells[i];
+    if (!cell) return;
+    setCells((x) => x.map((v, k) => (k === i ? null : v)));
+    setRemoved({ index: i, cell });
+    if (source?.pad?.index === i) setSource(null);
+  };
   const [onsets, setOnsets] = useState<OnsetSettings>(() => {
     try { return { ...DEFAULT_ONSETS, ...JSON.parse(localStorage.getItem('samplez-onsets') ?? '{}') }; } catch { return DEFAULT_ONSETS; }
   });
@@ -307,7 +315,8 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
 
         <div className="keys" role="group" aria-label="24 touches">
           {cells.map((cell, i) => (
-            <button key={i} type="button" className={`key ${cell ? 'full' : ''} ${i === sel ? 'sel' : ''} ${over === i ? 'over' : ''}`}
+            <div key={i} className="key-wrap">
+            <button type="button" className={`key ${cell ? 'full' : ''} ${i === sel ? 'sel' : ''} ${over === i ? 'over' : ''}`}
               aria-label={`touche ${i + 1}${cell ? `, ${cell.name}` : ', vide'}`}
               onClick={() => { setSel(i); if (processed[i]) play(processed[i]!, cell?.x2); }}
               onDragOver={(e) => { e.preventDefault(); setOver(i); }}
@@ -317,8 +326,23 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
               <span className="key-name">{cell ? cell.name : '—'}</span>
               {cell && <span className="key-len">{secs(processed[i]!.length)}{cell.x2 ? ' · ×2' : ''}</span>}
             </button>
+            {cell && (
+              <button type="button" className="key-x" aria-label={`Vider la touche ${i + 1} (${cell.name})`} title="Vider la touche"
+                onClick={() => clearKey(i)}>×</button>
+            )}
+            </div>
           ))}
         </div>
+        {removed && (
+          <p className="label row" style={{ justifyContent: 'flex-start' }}>
+            <span>Touche {removed.index + 1} vidée ({removed.cell.name}).</span>
+            <button type="button" className="btn small" onClick={() => {
+              setCells((x) => x.map((v, k) => (k === removed.index ? removed.cell : v)));
+              setSel(removed.index);
+              setRemoved(null);
+            }}>annuler</button>
+          </p>
+        )}
         {note && <p className="label">{note}</p>}
         {source && (
           <section ref={slicePanel} className="slice-panel" aria-labelledby="slicer-title">
@@ -407,7 +431,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
                 <button type="button" className="btn primary" onClick={() => play(processed[sel]!, c.x2)}>écouter</button>
                 <button type="button" className="btn" onClick={() => slicePad(sel)}>découper cette touche</button>
                 <button type="button" className="btn" onClick={() => cellInput.current?.click()}>remplacer</button>
-                <button type="button" className="btn dashed" onClick={() => setCells((x) => x.map((v, i) => (i === sel ? null : v)))}>retirer</button>
+                <button type="button" className="btn dashed" onClick={() => clearKey(sel)}>retirer</button>
               </div>
             </div>
           ) : (

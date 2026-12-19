@@ -204,3 +204,8 @@ input[type=range] { accent-color: #000; }
 .onset-controls .count .row { justify-content: flex-start; gap: 8px; }
 .onset-controls > p { grid-column: 1 / -1; margin: 0; }
 @media (max-width: 760px) { .onset-controls { grid-template-columns: 1fr; } }
+
+.key-wrap { position: relative; min-width: 0; display: grid; }
+.key-x { position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; display: grid; place-items: center; padding: 0;
+  border: 1px solid var(--ink); border-radius: 50%; background: var(--paper); color: var(--ink); font-size: 16px; line-height: 1; cursor: pointer; z-index: 2; }
+.key-x:hover, .key-x:focus-visible { background: var(--ink); color: var(--paper); }
