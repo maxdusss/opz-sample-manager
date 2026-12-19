@@ -22,6 +22,8 @@ interface Props {
   onStage: (prepared: { data: Uint8Array; name: string; notes: string[] }, track: number, slot: number) => void;
   /** Un son venu du sampler. */
   incoming?: { name: string; x: Int16Array; nonce: number } | null;
+  /** Un fichier venu de la bibliothèque (un sample synth OP-1 garde ses réglages). */
+  incomingFile?: { file: File; nonce: number } | null;
 }
 
 const RATE = 44100;
@@ -34,7 +36,7 @@ const fmt = (frames: number) => `${(frames / RATE).toFixed(2).replace('.', ',')}
 
 let ctx: AudioContext | null = null;
 
-export function Synth({ active, connected, busy, targets, onStage, incoming }: Props) {
+export function Synth({ active, connected, busy, targets, onStage, incoming, incomingFile }: Props) {
   const [audio, setAudio] = useState<Float32Array | null>(null);
   const [name, setName] = useState('synth');
   const [start, setStart] = useState(0);
@@ -126,6 +128,10 @@ export function Synth({ active, connected, busy, targets, onStage, incoming }: P
       load(Float32Array.from(i16, (v) => v / 32768), f.name.replace(/\.[^.]+$/, ''));
     } catch { setError(`${f.name} : format illisible`); }
   };
+
+  useEffect(() => {
+    if (incomingFile) void openFile(incomingFile.file);
+  }, [incomingFile?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (incoming) load(Float32Array.from(incoming.x, (v) => v / 32768), incoming.name);

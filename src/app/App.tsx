@@ -43,6 +43,7 @@ export function App() {
   const [tab, setTab] = useState<'appareil' | 'kits' | 'sampler' | 'synth' | 'bibliothèque'>('appareil');
   const [kitSlice, setKitSlice] = useState<{ name: string; x: Int16Array; nonce: number } | null>(null);
   const [synthIn, setSynthIn] = useState<{ name: string; x: Int16Array; nonce: number } | null>(null);
+  const [synthFile, setSynthFile] = useState<{ file: File; nonce: number } | null>(null);
   const [browser, setBrowser] = useState(() => localStorage.getItem('samplez-browser') === '1');
   const [incoming, setIncoming] = useState<{ files: File[]; nonce: number } | null>(null);
   useEffect(() => { localStorage.setItem('samplez-browser', browser ? '1' : '0'); }, [browser]);
@@ -311,7 +312,8 @@ export function App() {
       <div className={`workspace ${tab === 'bibliothèque' ? 'lib-full' : browser ? 'lib-side' : 'lib-hidden'}`}>
       <div className="lib-pane">
         <Library mode={tab === 'bibliothèque' ? 'full' : 'side'}
-          onAddToKit={(files) => { setIncoming({ files, nonce: Date.now() }); setTab('kits'); }} />
+          onAddToKit={(files) => { setIncoming({ files, nonce: Date.now() }); setTab('kits'); }}
+          onToSynth={(file) => { setSynthFile({ file, nonce: Date.now() }); setTab('synth'); }} />
       </div>
       <div className="content">
       {(
@@ -330,7 +332,7 @@ export function App() {
       )}
       {(
         <div className="layout" hidden={tab !== 'synth'}>
-          <Synth active={tab === 'synth'} connected={!!plugs && !!slots} busy={!!busy} incoming={synthIn}
+          <Synth active={tab === 'synth'} connected={!!plugs && !!slots} busy={!!busy} incoming={synthIn} incomingFile={synthFile}
             targets={(t) => (plugs && slots ? slotGrid(plugs, slots, t) : []).filter((s) => s.kind !== 'custom')
               .map((s) => ({ track: t, slot: s.slot, label: s.kind === 'empty' ? 'vide' : `remplacer ${s.name}` }))}
             onStage={(p, t, slot) => void sendPrepared(p, t, slot)} />

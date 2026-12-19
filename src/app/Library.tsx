@@ -15,6 +15,8 @@ interface Props {
   mode: 'full' | 'side';
   /** Ajouter des sons aux touches libres du kit. */
   onAddToKit: (files: File[]) => void;
+  /** Ouvrir un son dans l'éditeur synth. */
+  onToSynth: (file: File) => void;
 }
 
 const ROW = 30;
@@ -53,7 +55,7 @@ function peaksOf(b: AudioBuffer, n = 800): Float32Array {
 
 interface Preview { key: string; peaks: Float32Array | null; duration: number | null; error: string | null; started: number | null }
 
-export function Library({ mode, onAddToKit }: Props) {
+export function Library({ mode, onAddToKit, onToSynth }: Props) {
   const [places, setPlaces] = useState<Place[]>([]);
   const [access, setAccess] = useState<Record<string, boolean>>({});
   const [entries, setEntries] = useState<Map<string, Entry[]>>(new Map());
@@ -596,6 +598,9 @@ export function Library({ mode, onAddToKit }: Props) {
                 <button type="button" className="btn small primary" onClick={async () => {
                   try { onAddToKit(await readFiles(pickedEntries())); } catch (err) { setNote((err as Error).message); }
                 }}>{nPicked > 1 ? `${nPicked} → kit` : '→ kit'}</button>
+                <button type="button" className="btn small primary" title="Ouvrir ce son dans l’onglet synth" onClick={async () => {
+                  try { const [f] = await readFiles([selEntry]); if (f) onToSynth(f); } catch (err) { setNote((err as Error).message); }
+                }}>→ synth</button>
               </div>
             </div>
           ) : <p className="label">Choisis un son : flèches pour naviguer, espace pour écouter, glisse-le sur une touche du kit ou un slot.</p>}

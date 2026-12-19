@@ -108,7 +108,7 @@ Onglet **bibliothèque**, ou bouton **navigateur** pour l’avoir à gauche du k
 - **Préécoute** automatique à la sélection (désactivable), forme d’onde.
 - **Recherche** sur tous les dossiers (tous les mots, accents ignorés) ; **filtres** de format et de durée (≤ 12 s pour un kit, ≤ 6 s pour un sample synth). Les durées wav/aif sont lues dans l’en-tête, les autres à la première écoute.
 - **Collections** 1 à 5 (touches 1 à 5, double-clic pour renommer).
-- **Glisser** un ou plusieurs sons sur une touche du kit ou un slot de l’OP-Z, ou **→ kit** pour remplir les touches libres.
+- **Glisser** un ou plusieurs sons sur une touche du kit ou un slot de l’OP-Z, **→ kit** pour remplir les touches libres, ou **→ synth** pour ouvrir le son dans l’onglet synth.
 
 ## Découper une touche
 
