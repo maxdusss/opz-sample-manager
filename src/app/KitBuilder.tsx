@@ -474,7 +474,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
 
         <div className="budget">
           <div className="label row"><span>budget</span><span className={over12 ? 'bad' : ''}>{secs(total)} / 12 s · {filled} / 24 touches</span></div>
-          <canvas ref={canvas} className="wave" aria-label={`Forme d’onde du kit, ${secs(total)}`} role="img" />
+          <canvas ref={canvas} className="wave" hidden={!!source} aria-label={`Forme d’onde du kit, ${secs(total)}`} role="img" />
         </div>
 
         <div className="keys" role="group" aria-label="24 touches">
@@ -513,7 +513,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
             </div>
           ))}
         </div>
-        {filled > 0 && !removed && !note && <p className="label">Glisse une touche sur une autre pour la déplacer ou les échanger ; avec ⌥ Option, pour la copier.</p>}
+        {filled > 0 && !removed && !note && !source && <p className="label">Glisse une touche sur une autre pour la déplacer ou les échanger ; avec ⌥ Option, pour la copier.</p>}
         {removed && (
           <p className="label row" style={{ justifyContent: 'flex-start' }}>
             <span>Touche {removed.index + 1} vidée ({removed.cell.name}).</span>
@@ -548,27 +548,26 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
                 <input type="range" min={0} max={100} step={1} value={onsets.sensitivity}
                   aria-valuetext={`sensibilité ${onsets.sensitivity} sur 100`}
                   onChange={(e) => tune({ sensitivity: Number(e.target.value) })} />
-                <span className="row label"><span>moins de repères</span><span>plus de repères</span></span>
+
               </label>
               <label className="field">
                 <span className="row"><span>écart minimum</span><span className="label">{onsets.minGapMs} ms</span></span>
                 <input type="range" min={10} max={500} step={5} value={onsets.minGapMs}
                   onChange={(e) => tune({ minGapMs: Number(e.target.value) })} />
-                <span className="row label"><span>flam, roulement</span><span>coups espacés</span></span>
+
               </label>
-              <label className="field count">
+              <label className="field count" title="Garde les attaques qui montent le plus fort">
                 <span>nombre voulu</span>
                 <span className="row">
                   <input type="number" min={1} max={24} placeholder="auto" value={onsets.count ?? ''}
                     onChange={(e) => tune({ count: e.target.value === '' ? null : Math.min(24, Math.max(1, Number(e.target.value))) })} />
                   {onsets.count !== null && <button type="button" className="btn small" onClick={() => tune({ count: null })}>auto</button>}
                 </span>
-                <span className="label">garde les attaques les plus fortes</span>
+
               </label>
               {mode !== 'onsets' && <p className="label">Ces réglages servent en mode « sur les attaques » ; « repères auto » coupe ici en {mode} parts égales.</p>}
             </div>
-            {source.pad && <p>Les tranches remplacent la touche {source.pad.index + 1}, puis remplissent les touches libres qui suivent. Les autres touches ne bougent pas.</p>}
-            <p className="label">Clic dans le vide : ajouter un repère · clic sur un repère (sa ligne ou son numéro) : le choisir et l’écouter · glisser : le déplacer · Suppr : le retirer · flèches : l’ajuster (Maj : au millième).</p>
+            <p className="label">{source.pad ? `Les tranches remplacent la touche ${source.pad.index + 1}, puis remplissent les touches libres qui suivent. ` : ''}Clic dans le vide : ajouter un repère · clic sur un repère (sa ligne ou son numéro) : le choisir et l’écouter · glisser : le déplacer · Suppr : le retirer · flèches : l’ajuster (Maj : au millième).</p>
             <SliceEditor samples={source.x} markers={markers} onChange={setMarkers} selected={selMarker}
               onSelect={setSelMarker}
               onPick={(i, list) => { const p = slicesFromMarkers(source.x, list)[i]; if (p) play(p); }} />
@@ -597,7 +596,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
         )}
       </section>
 
-      <section className="detail" aria-labelledby="key-title">
+      <section className="detail" aria-labelledby="key-title" hidden={!!source}>
         <div className="detail-main">
           <div className="label">touche {sel + 1}</div>
           <h2 id="key-title">{c ? c.name : 'vide'}</h2>
@@ -606,8 +605,10 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
               <label className="field">gain : {c.gainDb > 0 ? '+' : ''}{c.gainDb} dB
                 <input type="range" min={-18} max={12} step={1} value={c.gainDb} onChange={(e) => update({ gainDb: Number(e.target.value) })} />
               </label>
-              <label className="check"><input type="checkbox" checked={c.reverse} onChange={(e) => update({ reverse: e.target.checked })} /> à l’envers</label>
-              <label className="check"><input type="checkbox" checked={c.x2} onChange={(e) => update({ x2: e.target.checked })} /> vitesse ×2 : moitié de place, l’OP-Z la rejoue 12 demi-tons plus bas</label>
+              <div className="row wrap" style={{ justifyContent: 'flex-start', gap: '6px 20px' }}>
+                <label className="check"><input type="checkbox" checked={c.reverse} onChange={(e) => update({ reverse: e.target.checked })} /> à l’envers</label>
+                <label className="check" title="Moitié de place ; l’OP-Z la rejoue 12 demi-tons plus bas"><input type="checkbox" checked={c.x2} onChange={(e) => update({ x2: e.target.checked })} /> vitesse ×2 (moitié de place)</label>
+              </div>
               <div className="row wrap" style={{ justifyContent: 'flex-start' }}>
                 <button type="button" className="btn primary" onClick={() => play(processed[sel]!, c.x2)}>écouter</button>
                 <button type="button" className="btn" onClick={() => slicePad(sel)}>découper cette touche</button>

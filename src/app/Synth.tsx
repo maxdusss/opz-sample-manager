@@ -328,10 +328,17 @@ export function Synth({ active, connected, busy, targets, onStage, incoming }: P
     <div className="synth"
       onDragOver={(e) => e.preventDefault()}
       onDrop={async (e) => { e.preventDefault(); const f = await droppedFiles(e.dataTransfer); void openFile(f[0]); }}>
-      <div className="row wrap">
+      <div className="row wrap synth-head">
         <h1>synth</h1>
+        {audio && <label className="field-inline">nom <input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} /></label>}
+        {audio && (
+          <span className="label" style={{ marginRight: 'auto' }}>
+            {fmt(end - start)}{tooLong ? ` · plus de ${x2 ? 12 : 6} s : la fin sera coupée` : ''}
+            {loopOn ? ` · boucle ${fmt(loop[1] - loop[0])}` : ''}
+          </span>
+        )}
         <div className="row wrap">
-          <button type="button" className="btn primary" onClick={() => fileInput.current?.click()}>ouvrir un son</button>
+          <button type="button" className={`btn ${audio ? '' : 'primary'}`} onClick={() => fileInput.current?.click()}>ouvrir un son</button>
           <input ref={fileInput} type="file" hidden accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void openFile(f); }} />
         </div>
@@ -347,13 +354,6 @@ export function Synth({ active, connected, busy, targets, onStage, incoming }: P
       {audio && (
         <>
           <section className="synth-editor" aria-label="Début, fin et boucle">
-            <div className="row wrap">
-              <label className="field-inline">nom <input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} /></label>
-              <span className="label">
-                {fmt(end - start)}{tooLong ? ` · plus de ${x2 ? 12 : 6} s : la fin sera coupée` : ''}
-                {loopOn ? ` · boucle ${fmt(loop[1] - loop[0])}` : ''}
-              </span>
-            </div>
             <canvas ref={canvas} className="synth-canvas" role="img" tabIndex={0}
               aria-label={`Forme d’onde : début ${fmt(start)}, fin ${fmt(end)}${loopOn ? `, boucle de ${fmt(loop[0])} à ${fmt(loop[1])}` : ''}`}
               onPointerDown={(e) => {
@@ -428,6 +428,24 @@ export function Synth({ active, connected, busy, targets, onStage, incoming }: P
               <label className="check"><input type="checkbox" checked={x2} onChange={(e) => setX2(e.target.checked)} /> vitesse ×2 : jusqu’à 12 s, même hauteur, grain lo-fi</label>
               <button type="button" className="btn small" onClick={reverse}>inverser le son</button>
             </section>
+
+            <section className="out" aria-labelledby="synth-out">
+              <h3 id="synth-out">garder</h3>
+              <div className="row wrap" style={{ justifyContent: 'flex-start' }}>
+                <select aria-label="Piste" value={track} onChange={(e) => setTrack(Number(e.target.value))}>
+                  {TRACKS.map(([t, l]) => <option key={t} value={t}>{l}</option>)}
+                </select>
+                <select aria-label="Slot" value={slot ?? ''} disabled={!connected} onChange={(e) => setSlot(e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">slot…</option>
+                  {slotTargets.map((t) => <option key={t.slot} value={t.slot}>{t.slot} · {t.label}</option>)}
+                </select>
+              </div>
+              <button type="button" className="btn primary" disabled={!connected || slot === null || busy || !rendered}
+                onClick={() => { onStage(build(), track, slot!); setNote(`« ${name} » ajouté au push.`); }}>ajouter au push</button>
+              {!connected && <p className="label">Connecte l’OP-Z pour choisir un slot.</p>}
+              <button type="button" className="btn small" disabled={!rendered} onClick={() => download(`${name || 'synth'}.aif`, build().data, 'audio/aiff')}>exporter le .aif</button>
+              {note && <p className="label">{note}</p>}
+            </section>
           </div>
 
           <section className="synth-keys" aria-labelledby="keys-title">
@@ -456,32 +474,6 @@ export function Synth({ active, connected, busy, targets, onStage, incoming }: P
             <p className="label">Clavier de l’ordinateur : A W S E D F T G Y H U J K… · Z / X : octave. Relâcher la note arrête la boucle, comme sur l’OP-Z.</p>
           </section>
 
-          <section className="sampler-out" aria-labelledby="synth-out">
-            <h2 id="synth-out">garder</h2>
-            <div className="out-grid">
-              <div className="out">
-                <h3>OP-Z</h3>
-                <div className="row wrap" style={{ justifyContent: 'flex-start' }}>
-                  <select aria-label="Piste" value={track} onChange={(e) => setTrack(Number(e.target.value))}>
-                    {TRACKS.map(([t, l]) => <option key={t} value={t}>{l}</option>)}
-                  </select>
-                  <select aria-label="Slot" value={slot ?? ''} disabled={!connected} onChange={(e) => setSlot(e.target.value ? Number(e.target.value) : null)}>
-                    <option value="">slot…</option>
-                    {slotTargets.map((t) => <option key={t.slot} value={t.slot}>{t.slot} · {t.label}</option>)}
-                  </select>
-                </div>
-                <button type="button" className="btn primary" disabled={!connected || slot === null || busy || !rendered}
-                  onClick={() => { onStage(build(), track, slot!); setNote(`« ${name} » ajouté au push.`); }}>ajouter au push</button>
-                {!connected && <p className="label">Connecte l’OP-Z (onglet appareil) pour choisir un slot.</p>}
-              </div>
-              <div className="out">
-                <h3>fichier</h3>
-                <p className="label">Le sample synth OP-1 (.aif), avec sa boucle et sa note de base.</p>
-                <button type="button" className="btn" disabled={!rendered} onClick={() => download(`${name || 'synth'}.aif`, build().data, 'audio/aiff')}>exporter le .aif</button>
-              </div>
-            </div>
-            {note && <p className="label">{note}</p>}
-          </section>
         </>
       )}
     </div>

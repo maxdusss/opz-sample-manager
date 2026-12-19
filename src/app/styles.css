@@ -223,9 +223,9 @@ input[type=range] { accent-color: #000; }
 .arm { transform-origin: 238px 26px; transform: rotate(16deg); transition: transform .5s ease; }
 .arm.on { transform: rotate(0deg); }
 .deck-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.btn.rec.on { animation: rec-blink 1s steps(2, start) infinite; }
-@keyframes rec-blink { to { background: var(--paper); color: var(--ink); } }
-@media (prefers-reduced-motion: reduce) { .btn.rec.on { animation: none; } .arm { transition: none; } }
+/* Pendant l'enregistrement : bouton fixe (pas de clignotement), le compteur et le disque montrent que ça tourne. */
+.btn.rec.on { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .arm { transition: none; } }
 .meter-in { display: flex; flex-direction: column; gap: 4px; }
 .meter-in .bar { height: 8px; border: 1px solid var(--ink); }
 .meter-in .bar > div { height: 100%; background: var(--ink); transition: width 60ms linear; }
@@ -295,3 +295,132 @@ ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column;
 
 .kit-saved { border: 1px solid var(--ink); padding: 10px 14px; align-items: center; }
 .kit-saved strong { font-family: var(--cond); font-size: 20px; }
+
+/* ================================================================================================================
+   Tenir dans la fenêtre : la page ne défile plus. L'en-tête est compact, la zone de travail prend exactement le reste
+   de la hauteur, et seules les listes longues défilent dans leur cadre. Visé : 1280 × 720 et plus.
+   ================================================================================================================ */
+html, body, #root { height: 100%; }
+body { overflow: hidden; font-size: 14px; }
+h1 { font-size: 30px; } h2 { font-size: 22px; }
+.btn { min-height: 36px; padding: 0 14px; font-size: 16px; }
+.btn.small { min-height: 30px; padding: 0 10px; font-size: 15px; }
+.chip { min-height: 30px; }
+.msg { padding: 8px 12px; }
+.page { height: 100vh; max-width: none; padding: 0 28px; display: flex; flex-direction: column; }
+.top { flex: none; flex-wrap: nowrap; gap: 12px 28px; padding: 8px 0; }
+.wordmark { font-size: 24px; }
+.tabs { font-size: 20px; gap: 22px; }
+.status { flex-wrap: nowrap; gap: 8px; font-size: 13px; }
+.status .btn { min-height: 34px; }
+.workspace { flex: 1 1 auto; min-height: 0; }
+.workspace.lib-side { height: 100%; gap: 24px; }
+.workspace.lib-side > .lib-pane { position: static; height: 100%; margin-top: 0; padding-top: 14px; min-height: 0; }
+.workspace.lib-full > .lib-pane { height: 100%; padding-top: 14px; }
+.content { height: 100%; min-height: 0; }
+.layout { height: 100%; min-height: 0; padding-top: 14px; padding-bottom: 12px; overflow: auto; }
+.intro { padding: 32px 0; }
+.pushbar { position: static; flex: none; margin: 0 -28px; padding: 8px 28px; }
+.pushbar-what strong { font-size: 18px; }
+.sheet.wide { max-height: calc(100vh - 32px); overflow: auto; }
+
+/* -- appareil : slots et réserve à gauche, fiche du slot à droite ---------------------------------------------- */
+.main.appareil { height: 100%; display: grid; gap: 10px 20px; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "band band" "slots detail" "reserve detail" "reserve log"; }
+.main.appareil > .band { grid-area: band; padding-bottom: 10px; gap: 12px 32px; align-items: center; }
+.main.appareil > .band .big { font-size: 20px; }
+.main.appareil > section[aria-labelledby="slots-title"] { grid-area: slots; gap: 10px; }
+.main.appareil > .reserve { grid-area: reserve; min-height: 0; overflow: auto; gap: 8px; }
+.main.appareil > .detail { grid-area: detail; min-height: 0; overflow: auto; padding: 14px; gap: 12px; flex-direction: column; flex-wrap: nowrap; align-content: flex-start; }
+.main.appareil > .detail .detail-main, .main.appareil > .detail .detail-side { flex: none; }
+.main.appareil > .msg { grid-area: detail; align-self: end; z-index: 1; }
+.main.appareil > .log { grid-area: log; }
+.main.appareil h2 { font-size: 20px; }
+.groups { gap: 8px 20px; } .group { gap: 4px; flex-direction: row; align-items: center; }
+.pill { min-height: 32px; min-width: 56px; padding: 0 10px; font-size: 17px; }
+.grid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+.card { min-height: 88px; gap: 6px; padding: 6px 8px 8px; }
+.card-top { font-size: 17px; }
+.legend { font-size: 12px; gap: 4px 14px; }
+.reserve h2 { font-size: 20px; }
+.reserve-item { min-height: 54px; padding: 6px 8px; }
+.drop { padding: 12px; gap: 8px; }
+
+/* -- kits : la découpe prend la place de la fiche de la touche -------------------------------------------------- */
+.kits { height: 100%; gap: 8px; }
+.kits > section.stack { display: contents; }
+.kits .kit-saved { padding: 4px 12px; }
+.kits .kit-saved strong { font-size: 18px; }
+.kits .wave { height: 52px; }
+.kits .budget { gap: 2px; }
+.key { min-height: 62px; padding: 5px 7px; }
+.key-n { font-size: 16px; }
+.kits > .option { max-height: 220px; overflow: auto; flex: none; }
+.kits .slice-panel { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 16px; gap: 8px; }
+.kits .slice-panel h2 { font-size: 22px; }
+.kits .detail { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 18px; gap: 14px 28px; }
+.kits .detail[hidden] { display: none; }
+.onset-controls { gap: 6px 24px; }
+.onset-controls .field { gap: 2px; }
+.kits > p.label { margin: 0; }
+
+/* -- synth : réglages et sortie sur une rangée, clavier dessous ------------------------------------------------- */
+.synth { height: 100%; gap: 10px; }
+.synth h1 { font-size: 30px; }
+.synth-head { justify-content: flex-start; gap: 12px 20px; }
+.synth-head .row.wrap { margin-left: auto; }
+.synth select, .synth input:not([type]) { min-height: 36px; }
+.synth-editor { flex: 1 1 140px; min-height: 120px; gap: 6px; }
+.synth-canvas { flex: 1 1 auto; height: auto; min-height: 90px; }
+.synth-grid { flex: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.synth-grid .out { padding: 10px 12px; gap: 6px; }
+.synth-grid h3 { font-size: 18px; }
+.synth-keys { flex: none; gap: 4px; }
+.piano { height: 92px; }
+.synth .drop { flex: none; }
+
+/* -- sampler : disque à gauche, pitch, forme d'onde et sorties à droite ------------------------------------------- */
+.sampler { height: 100%; display: grid; gap: 10px 28px; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-areas: "head head" "disc pitch" "disc wave" "disc out"; align-content: start; }
+.sampler > .row:first-child { grid-area: head; }
+.sampler > p, .sampler > .msg { grid-column: 1 / -1; }
+.sampler h1 { font-size: 30px; }
+.sampler select { min-height: 36px; }
+.sampler-deck { display: contents; }
+.turntable { grid-area: disc; gap: 8px; }
+.disc { max-width: 250px; }
+.pitch { grid-area: pitch; padding-top: 0; gap: 6px; }
+.pitch-title, .pitch-value { font-size: 22px; }
+.sampler-wave { grid-area: wave; }
+.sampler-canvas { height: 110px; }
+.sampler-out { grid-area: out; min-height: 0; overflow: auto; padding-top: 10px; gap: 8px; }
+.sampler-out h2 { font-size: 20px; }
+.out-grid { gap: 10px; }
+.out { padding: 10px 12px; gap: 6px; }
+.out h3 { font-size: 18px; }
+
+/* -- bibliothèque ---------------------------------------------------------------------------------------------- */
+.library.full { height: 100%; }
+/* kits, second passage : touches et forme d'onde plus basses ; la forme d'onde de la découpe prend la place libre */
+.key { min-height: 54px; padding: 4px 7px; gap: 2px; }
+.key-n { font-size: 15px; }
+.kits .wave { height: 44px; }
+.kits .wave[hidden] { display: none; }
+.kits .slice-panel { display: flex; flex-direction: column; }
+.kits .slice-panel .slicer { flex: 1 1 auto; min-height: 0; }
+.kits .slice-panel .slice-wave { flex: 1 1 auto; height: auto; min-height: 100px; }
+.kits .slice-panel > p.label { margin: 0; }
+.kits .detail .controls { gap: 8px; max-width: 520px; }
+.kits .detail h2 { font-size: 22px; }
+.kits .detail-side { gap: 8px; }
+.kits .detail-side .field input[type=text] { min-height: 36px; }
+.kits .detail-side .send { display: flex; flex-direction: column; gap: 8px; }
+.sampler-out .out-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sampler-out .out .label { font-size: 12px; }
+.kits .detail { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+.kits .detail-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; align-items: start; }
+.kits .detail-side > .send, .kits .detail-side > p.label { grid-column: 2; grid-row: 1 / span 3; }
+.kits .detail-side > .msg { grid-column: 1 / -1; }
+.kits .detail-side .send .row.wrap { flex-direction: column; align-items: stretch; gap: 6px; }
+.kits .detail-side .send select { width: 100%; }

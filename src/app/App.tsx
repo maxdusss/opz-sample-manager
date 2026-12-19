@@ -346,7 +346,7 @@ export function App() {
 
       {tab === 'appareil' && plugs && slots && (
         <div className="layout">
-          <main className="main">
+          <main className="main appareil">
             <section className="band" aria-label="État">
               <div>
                 <div className="label">dernier backup</div>
