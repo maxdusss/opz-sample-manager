@@ -18,7 +18,16 @@ const SYNTH_TRACKS = [[4, 'bass'], [5, 'lead'], [6, 'arp'], [7, 'chord']] as con
 const RPS = 100 / 3 / 60; // 33 ⅓ tours par minute
 
 // Le processeur qui récupère l'audio (mono) pendant la capture.
-const WORKLET = `class R extends AudioWorkletProcessor{process(i){const x=i[0];if(x&&x.length){const n=x[0].length,m=new Float32Array(n);for(const c of x)for(let k=0;k<n;k++)m[k]+=c[k]/x.length;this.port.postMessage(m,[m.buffer]);}return true}}registerProcessor('samplez-rec',R);`;
+const WORKLET = `class R extends AudioWorkletProcessor{process(i){const x=i[0];if(x&&x.length){const n=x[0].length,m=new Float32Array(n);for(const c of x)for(let k=0;k<n;k++)m[k]+=c[k]/x.length;this.port.postMessage(m,[m.buffer]);}return true}}registerProcessor('samplez-rec',R);`
+// Lecteur « vinyle » : lit le son à n'importe quelle vitesse, en avant comme en arrière (scratch). La vitesse suit sa
+// cible en douceur (~20 ms), comme un disque qui a de l'inertie. Il renvoie sa position pour le disque et la tête.
+  + `class V extends AudioWorkletProcessor{constructor(){super();this.b=null;this.p=0;this.r=0;this.t=0;this.loop=true;this.k=0;this.end=false;`
+  + `this.port.onmessage=(e)=>{const d=e.data;if(d.buf){this.b=d.buf;this.end=false}if(d.pos!==undefined)this.p=d.pos;if(d.rate!==undefined)this.r=d.rate;if(d.target!==undefined)this.t=d.target;if(d.loop!==undefined)this.loop=d.loop;if(d.target>0)this.end=false}}`
+  + `process(_,o){const out=o[0][0],b=this.b;if(!b||!out)return true;const L=b.length;`
+  + `for(let i=0;i<out.length;i++){this.r+=(this.t-this.r)*0.0012;let p=this.p;`
+  + `if(this.loop){p=((p%L)+L)%L}else if(p<0||p>L-1){out[i]=0;if(p>L-1&&this.t>0&&!this.end){this.end=true;this.port.postMessage({end:true})}this.p=Math.max(-1,Math.min(L,p+this.r));continue}`
+  + `const k=Math.floor(p),f=p-k,a=b[k],c=b[k+1<L?k+1:(this.loop?0:k)];out[i]=a+(c-a)*f;this.p=p+this.r}`
+  + `if(++this.k%4===0)this.port.postMessage({pos:this.p,rate:this.r});return true}}registerProcessor('samplez-vinyl',V);`;
 
 const fmt = (s: number) => `${s.toFixed(2).replace('.', ',')} s`;
 const semis = (p: number) => `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(2).replace('.', ',')}`;
@@ -161,6 +170,8 @@ export function Sampler({ onToKit, onToSynth }: Props) {
 
   const load = (x: Float32Array, label: string) => {
     stopPlayback();
+    loadedSel.current = '';
+    playPos.current = 0;
     setAudio(x);
     setSel([0, x.length]);
     setName(label);
@@ -177,35 +188,96 @@ export function Sampler({ onToKit, onToSynth }: Props) {
 
   // -- lecture ---------------------------------------------------------------------------------------------------
 
+  /** Le lecteur vinyle, chargé avec la sélection. */
+  const vinyl = useRef<AudioWorkletNode | null>(null);
+  const loadedSel = useRef<string>('');
+  const vinylRate = useRef(0);
+  const grab = useRef<{ angle: number; t: number; wasPlaying: boolean; lastMove: number } | null>(null);
+
+  const ensureVinyl = async () => {
+    const c = await audioCtx();
+    if (!vinyl.current) {
+      const n = new AudioWorkletNode(c, 'samplez-vinyl', { numberOfInputs: 0, outputChannelCount: [1] });
+      n.connect(c.destination);
+      n.port.onmessage = (e: MessageEvent<{ pos?: number; rate?: number; end?: boolean }>) => {
+        if (e.data.end) { player.current = null; setPlaying(false); return; }
+        if (e.data.pos !== undefined) playPos.current = e.data.pos;
+        if (e.data.rate !== undefined) vinylRate.current = e.data.rate;
+      };
+      vinyl.current = n;
+    }
+    // Recharger la sélection si elle a changé (la position repart du début).
+    const [a, b] = selRef.current;
+    const key = `${a}:${b}:${audio?.length}`;
+    if (audio && loadedSel.current !== key) {
+      vinyl.current.port.postMessage({ buf: audio.slice(a, Math.max(a + 1, b)), pos: 0, rate: 0, target: 0 });
+      loadedSel.current = key;
+      playPos.current = 0;
+    }
+    return vinyl.current;
+  };
+
+  const send = (m: Record<string, unknown>) => vinyl.current?.port.postMessage(m);
+
   function stopPlayback() {
-    try { player.current?.stop(); } catch { /* fini */ }
+    send({ target: 0, rate: 0 });
     player.current = null;
     setPlaying(false);
   }
 
   const play = async () => {
     if (!audio) return;
-    stopPlayback();
-    const c = await audioCtx();
-    const [a, b] = selRef.current;
-    const part = audio.subarray(a, Math.max(a + 1, b));
-    const buf = c.createBuffer(1, part.length, RATE);
-    buf.copyToChannel(part as Float32Array<ArrayBuffer>, 0);
-    const src = c.createBufferSource();
-    src.buffer = buf;
-    src.loop = loopRef.current;
-    src.playbackRate.value = rateOf(pitchRef.current);
-    src.connect(c.destination);
-    src.onended = () => { if (player.current === src) { player.current = null; setPlaying(false); } };
-    playPos.current = 0;
-    src.start();
-    player.current = src;
+    const v = await ensureVinyl();
+    const len = selRef.current[1] - selRef.current[0];
+    // Au bout (sans boucle) on repart du début ; sinon on repart d'où le disque a été laissé.
+    const from = playPos.current >= len - 1 || playPos.current < 0 ? 0 : playPos.current;
+    v.port.postMessage({ loop: loopRef.current, pos: from, rate: rateOf(pitchRef.current), target: rateOf(pitchRef.current) });
+    player.current = v as unknown as AudioBufferSourceNode;
     setPlaying(true);
   };
 
+  // -- scratch : glisser sur le disque -----------------------------------------------------------------------------
+
+  const angleAt = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI;
+  };
+
+  const onDiscDown = async (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!audio || status === 'rec') return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const wasPlaying = playing;
+    grab.current = { angle: angleAt(e), t: performance.now(), wasPlaying, lastMove: performance.now() };
+    const v = await ensureVinyl();
+    // La main sur le disque : il s'arrête sous les doigts.
+    v.port.postMessage({ loop: loopRef.current, target: 0, ...(wasPlaying ? {} : { rate: 0 }) });
+    setPlaying(true);
+  };
+
+  const onDiscMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const g = grab.current;
+    if (!g) return;
+    const a = angleAt(e), now = performance.now();
+    let d = a - g.angle;
+    if (d > 180) d -= 360; else if (d < -180) d += 360;
+    const dt = Math.max(1, now - g.t) / 1000;
+    angle.current = (angle.current + d + 360) % 360;
+    // Vitesse du son = vitesse de la main, rapportée à la vitesse normale du disque (33 ⅓ tours).
+    send({ target: Math.max(-8, Math.min(8, d / dt / (RPS * 360))) });
+    g.angle = a; g.t = now; g.lastMove = now;
+  };
+
+  const onDiscUp = () => {
+    const g = grab.current;
+    grab.current = null;
+    if (!g) return;
+    if (g.wasPlaying) send({ target: rateOf(pitchRef.current) }); // on lâche : le disque repart
+    else { send({ target: 0 }); setPlaying(false); }
+  };
+
   useEffect(() => onStopAudio(() => stopPlayback()), []);
-  useEffect(() => { if (player.current) player.current.playbackRate.value = rateOf(pitch); }, [pitch]);
-  useEffect(() => { if (player.current) player.current.loop = loop; }, [loop]);
+  useEffect(() => { if (player.current && !grab.current) send({ target: rateOf(pitch) }); }, [pitch]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { send({ loop }); }, [loop]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { disconnect(); stopPlayback(); void ctx.current?.close(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // -- animation : disque, vumètre, tête de lecture --------------------------------------------------------------
@@ -217,15 +289,11 @@ export function Sampler({ onToKit, onToSynth }: Props) {
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
-      const spinning = status === 'rec' || playing;
-      const r = status === 'rec' ? 1 : rateOf(pitchRef.current);
-      if (spinning) angle.current = (angle.current + dt * RPS * 360 * r) % 360;
+      // Le disque tourne à la vitesse réelle du son (pitch, scratch) ; la main le pilote quand elle le tient.
+      if (status === 'rec') angle.current = (angle.current + dt * RPS * 360) % 360;
+      else if (playing && !grab.current) angle.current = (angle.current + dt * RPS * 360 * vinylRate.current + 360) % 360;
+      if (grab.current && now - grab.current.lastMove > 45) send({ target: 0 }); // la main ne bouge plus : silence
       if (disc.current) disc.current.setAttribute('transform', `rotate(${angle.current.toFixed(2)} 130 130)`);
-      if (playing) {
-        const len = selRef.current[1] - selRef.current[0];
-        playPos.current += dt * r * RATE;
-        if (loopRef.current && len > 0) playPos.current %= len;
-      }
       if (status !== 'off' && now - lastLevel > 60) { lastLevel = now; setLevel(peak.current); peak.current *= 0.9; }
       if (status === 'rec') setRecSeconds(chunks.current.reduce((k, c) => k + c.length, 0) / RATE);
       drawWave();
@@ -277,7 +345,10 @@ export function Sampler({ onToKit, onToSynth }: Props) {
     g.fillRect(xa, 0, 2 * dpr, h);
     g.fillRect(xb - 2 * dpr, 0, 2 * dpr, h);
     if (playing) {
-      const px = ((a + Math.min(playPos.current, b - a)) / audio.length) * w;
+      const L = Math.max(1, b - a);
+      const pos = loopRef.current ? ((playPos.current % L) + L) % L : Math.max(0, Math.min(L, playPos.current));
+      const px = ((a + pos) / audio.length) * w;
+      c.dataset.pos = String(Math.round(playPos.current));
       g.fillStyle = '#fff';
       g.fillRect(px - dpr, 0, 3 * dpr, h);
       g.fillStyle = '#000';
@@ -336,8 +407,9 @@ export function Sampler({ onToKit, onToSynth }: Props) {
         onDragOver={(e) => e.preventDefault()}
         onDrop={async (e) => { e.preventDefault(); const f = await droppedFiles(e.dataTransfer); void openFile(f[0]); }}>
         <div className="turntable">
-          <svg viewBox="0 0 260 260" className="disc" role="img"
-            aria-label={`Disque ${status === 'rec' ? 'qui enregistre' : playing ? 'qui joue' : 'à l’arrêt'}, pitch ${label}`}>
+          <svg viewBox="0 0 260 260" className={`disc ${audio && status !== 'rec' ? 'scratch' : ''}`} role="img"
+            aria-label={`Disque ${status === 'rec' ? 'qui enregistre' : playing ? 'qui joue' : 'à l’arrêt'}, pitch ${label}. Glisse dessus pour le faire tourner (scratch).`}
+            onPointerDown={(e) => void onDiscDown(e)} onPointerMove={onDiscMove} onPointerUp={onDiscUp} onPointerCancel={onDiscUp}>
             <circle cx="130" cy="130" r="128" fill="#fff" stroke="#000" strokeWidth="1" />
             <g ref={disc}>
               <circle cx="130" cy="130" r="122" fill="#000" />

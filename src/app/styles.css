@@ -432,3 +432,6 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .slicer-full h2 { font-size: 26px; }
 .slicer-full .slice-wave { flex: 1 1 auto; height: auto; min-height: 200px; border: 1px solid var(--ink); }
 .slicer-full input[type=range] { width: 260px; }
+
+.disc.scratch { cursor: grab; touch-action: none; user-select: none; }
+.disc.scratch:active { cursor: grabbing; }
