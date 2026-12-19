@@ -44,11 +44,10 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   const session = useRef<ScreenSession | null>(null);
   const pending = useRef<Map<number, number[]>>(new Map());
   const sendTimer = useRef<number | null>(null);
-  const [view, setView] = useState<'piano' | 'pas'>(() => (localStorage.getItem('samplez-seq-view') === 'pas' ? 'pas' : 'piano'));
+  const [view, setView] = useState<'piano' | 'pas'>('pas');
   const [writeOn, setWriteOn] = useState(false);
   const [asking, setAsking] = useState(false);
   const [listen, setListen] = useState(() => localStorage.getItem('samplez-roll-listen') !== '0');
-  useEffect(() => { localStorage.setItem('samplez-seq-view', view); }, [view]);
   useEffect(() => { localStorage.setItem('samplez-roll-listen', listen ? '1' : '0'); }, [listen]);
 
   // -- session : seulement quand l'onglet est affiché et que le port est libre --------------------------------------
@@ -223,10 +222,8 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
           <section className="screen-main" aria-label="Séquence">
             <div className="row seq-head">
               <h2>{TRACK_LABELS[sel]} <span className="label">· {stepCount} pas{track && sel < 8 ? ` · ${plugName(track.plug)}` : ''}</span></h2>
-              <span className="seg" role="group" aria-label="Vue">
-                <button type="button" className={view === 'piano' ? 'on' : ''} aria-pressed={view === 'piano'} onClick={() => setView('piano')}>piano roll</button>
-                <button type="button" className={view === 'pas' ? 'on' : ''} aria-pressed={view === 'pas'} onClick={() => setView('pas')}>pas</button>
-              </span>
+              <button type="button" className={`btn small ${view === 'piano' ? 'on' : ''}`} aria-pressed={view === 'piano'}
+                onClick={() => setView(view === 'piano' ? 'pas' : 'piano')}>{view === 'piano' ? 'fermer le piano roll' : 'piano roll'}</button>
               {view === 'piano' && (
                 <span className="row roll-tools">
                   <label className="check"><input type="checkbox" checked={listen} onChange={(e) => setListen(e.target.checked)} disabled={demo} /> écouter</label>

@@ -177,7 +177,7 @@ Onglet **écran** : ce que montrait l’app OP-Z de TE, par la même session (St
 - **Séquence** : les 16 pas de la piste choisie (notes, vélocité, verrous de paramètres) avec la position de lecture ; la vue d’ensemble du pattern ; les 16 patterns du projet.
 - **Son** : les 18 réglages de la piste (P1, P2, filtre, enveloppe, LFO, envois FX, pan, niveau, portamento, style de note). Ils bougent avec les molettes et se modifient depuis l’écran : le changement part tout de suite vers l’OP-Z, dans le pattern en cours.
 
-**Piano roll** (vue par défaut de la séquence, « pas » pour l’ancienne grille) : les notes de la piste choisie dans le pattern en cours, en hauteur, en durée et en vélocité, avec la tête de lecture. Les pistes de batterie montrent les 24 touches du kit. Avec « modifier les notes » :
+**Piano roll** (bouton « piano roll » au-dessus des pas ; « fermer le piano roll » pour revenir aux pas) : les notes de la piste choisie dans le pattern en cours, en hauteur, en durée et en vélocité, avec la tête de lecture. Les pistes de batterie montrent les 24 touches du kit. Avec « modifier les notes » :
 
 - clic : une note (glisser tout de suite : sa durée) ; glisser une note : la déplacer ; bord droit : la durée (au quart de pas, ⌥ au tic près) ; ⌥ en déplaçant : micro-décalage (24 tics par pas) ; ⌘ en glissant : copier ;
 - Maj : lasso ; ⌘A : tout ; ⌫ ou double-clic : effacer ; ↑↓ : transposer (Maj : à l’octave) ; ←→ : un pas (⌥ : un tic) ;
