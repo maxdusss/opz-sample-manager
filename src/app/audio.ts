@@ -1,4 +1,5 @@
 // Fichiers audio → .aif OP-1, dans le navigateur.
+import { aiffToAudioBuffer, isAiff } from '../core/aiffpcm';
 import { parseAif, writeAif } from '../core/aif';
 import { buildDrumKit, buildSynthSample } from '../core/kit';
 import { DRUM_MAX_FRAMES, DRUM_SLICES, SAMPLE_RATE, SYNTH_MAX_FRAMES } from '../core/op1meta';
@@ -12,14 +13,11 @@ export async function decodeMono44k(file: File): Promise<Int16Array> {
   let audio: AudioBuffer;
   try {
     audio = await ctx.decodeAudioData(buf.slice(0));
-  } catch {
-    // Les AIFF ne passent pas partout : on tente notre propre lecteur.
-    const f = parseAif(new Uint8Array(buf));
-    audio = ctx.createBuffer(f.channels, f.frames, f.sampleRate);
-    for (let c = 0; c < f.channels; c++) {
-      const ch = audio.getChannelData(c);
-      for (let i = 0; i < f.frames; i++) ch[i] = f.samples[i * f.channels + c]! / 32768;
-    }
+  } catch (e) {
+    // Chrome ne décode pas l'AIFF : notre propre lecteur (8 à 32 bits, flottant, AIFF-C).
+    const bytes = new Uint8Array(buf);
+    if (!isAiff(bytes)) throw e;
+    audio = aiffToAudioBuffer(ctx, bytes);
   } finally {
     void ctx.close();
   }

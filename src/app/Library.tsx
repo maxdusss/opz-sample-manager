@@ -8,6 +8,7 @@ import {
   removePlace, saveDurations, saveEntries, savePlace, saveSetting, saveTags,
 } from '../library/store';
 import { endLibraryDrag, startLibraryDrag } from '../library/drag';
+import { aiffToAudioBuffer, isAiff } from '../core/aiffpcm';
 
 interface Props {
   mode: 'full' | 'side';
@@ -247,7 +248,16 @@ export function Library({ mode, onAddToKit }: Props) {
       const [file] = await readFiles([e]);
       ctx ??= new AudioContext();
       if (ctx.state === 'suspended') await ctx.resume();
-      const buf = await ctx.decodeAudioData(await file!.arrayBuffer());
+      const bytes = await file!.arrayBuffer();
+      let buf: AudioBuffer;
+      try {
+        buf = await ctx.decodeAudioData(bytes.slice(0));
+      } catch (err) {
+        // Chrome ne décode pas l'AIFF : notre propre lecteur prend le relais.
+        const raw = new Uint8Array(bytes);
+        if (!isAiff(raw)) throw err;
+        buf = aiffToAudioBuffer(ctx, raw);
+      }
       if (token !== previewToken.current) return;
       const src = ctx.createBufferSource();
       src.buffer = buf;
@@ -262,7 +272,7 @@ export function Library({ mode, onAddToKit }: Props) {
       }
     } catch (err) {
       if (token !== previewToken.current) return;
-      setPreview({ key, peaks: null, duration: null, error: /decode/i.test((err as Error).message) || (err as Error).name === 'EncodingError' ? 'format illisible par Chrome' : (err as Error).message, started: null });
+      setPreview({ key, peaks: null, duration: null, error: /decode/i.test((err as Error).message) || (err as Error).name === 'EncodingError' ? 'format illisible' : (err as Error).message, started: null });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [durations, placeById, access]);
