@@ -47,6 +47,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   const [transport, setTransport] = useState<{ playing: boolean; clocks: number; bpm: number | null }>({ playing: false, clocks: 0, bpm: null });
   const [now, setNow] = useState(Date.now());
   const session = useRef<ScreenSession | null>(null);
+  const playingRef = useRef(false);
   const pending = useRef<Map<number, number[]>>(new Map());
   const sendTimer = useRef<number | null>(null);
   const [view, setView] = useState<'piano' | 'pas'>('pas');
@@ -61,6 +62,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
     const s = new ScreenSession(port.base, (st) => setState({ ...st }), () => {}, clockMs ?? (() => performance.now()),
       demo ? () => new Promise((r) => setTimeout(r, 12)) : async () => {});
     session.current = s;
+    s.setPlaying(playingRef.current);
     port.attach({ pause: async () => { setPaused(true); await s.stop(); }, resume: () => { setPaused(false); s.start(); } });
     s.start();
     return () => { port.detach(); session.current = null; void s.stop(); };
@@ -78,6 +80,9 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   // Les compteurs de l'horloge vivent hors du rendu : l'abonnement est refait à chaque rendu (il lit `follow`).
   const clock = useRef({ clocks: 0, last: 0, interval: 0, at: 0, synced: false });
   const [noteAt, setNoteAt] = useState(0);
+  playingRef.current = transport.playing;
+  useEffect(() => { session.current?.setPlaying(transport.playing); }, [transport.playing]);
+
   useEffect(() => {
     if (!active) return;
     const c = clock.current;
@@ -186,7 +191,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   const status = paused ? 'en pause : un échange de fichiers est en cours'
     : !state?.connected ? 'connexion à l’OP-Z…'
       : state.reading ? 'lecture du projet…'
-        : state.changed ? 'modifications sur l’OP-Z : relecture…'
+        : state.changed ? (transport.playing ? 'modifié sur l’OP-Z : relu à l’arrêt' : 'modifications sur l’OP-Z : relecture…')
           : readAgo !== null ? `à jour${readAgo > 2 ? ` (lu il y a ${readAgo} s)` : ''}` : 'en attente du projet…';
   const editable = !!project && !paused && !!state?.connected;
   const playPos = transport.playing && mult ? (transport.clocks / 6 / mult) % stepCount : null;

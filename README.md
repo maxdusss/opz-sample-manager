@@ -194,4 +194,4 @@ Onglet **écran** : ce que montrait l’app OP-Z de TE, par la même session (St
 
 Chaque modification part 250 ms après la dernière, comme l’app de TE : le pattern est renvoyé à l’OP-Z (`$09`/`$0A`, en mémoire), puis relu pour vérifier. Si l’OP-Z a changé quelque chose entre-temps, l’écran relit d’abord et réapplique la modification par-dessus. Limites de l’OP-Z respectées : 2 notes par pas en batterie, 4 en basse, lead et accords, 8 en arp.
 
-Le projet est relu quand l’OP-Z signale une modification (le détail de ses messages n’est pas encore décodé), ou avec « relire ». L’écran se met en pause pendant un push, un backup ou une relecture des réglages, et reprend tout seul.
+Le projet est relu quand l’OP-Z signale une modification, après 2 s de calme et **jamais pendant la lecture** (relu à l’arrêt) : chaque relecture fait recompresser tout le projet à l’OP-Z, ce qui peut pousser un moteur gourmand (zoon) au-delà de son processeur. « relire » marche toujours ; les molettes, les notes et le tempo arrivent en direct par MIDI, sans coût pour l’OP-Z. L’écran se met en pause pendant un push, un backup ou une relecture des réglages, et reprend tout seul.

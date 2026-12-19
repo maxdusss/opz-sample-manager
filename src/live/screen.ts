@@ -79,6 +79,11 @@ export class ScreenSession {
   private rx: { address: number; transfer: number; chunks: Uint8Array[] } | null = null;
   private lastChange = 0;
   private wantRefresh = false;
+  /** L'OP-Z joue (horloge MIDI) : pas de relecture automatique, chaque relecture lui fait recompresser tout le projet
+   *  et peut pousser un moteur gourmand (zoon) au-delà du processeur. Les relectures demandées restent permises. */
+  playing = false;
+  /** Calme demandé après la dernière modification signalée par l'OP-Z avant de relire. */
+  calmMs = 2000;
   private asked = false;
   /** La dernière banque lue sur l'OP-Z ; `state.bank` y ajoute les modifications pas encore envoyées. */
   private device: Uint8Array | null = null;
@@ -124,6 +129,12 @@ export class ScreenSession {
     this.wantRefresh = true;
   }
 
+  /** L'OP-Z joue ou s'arrête (d'après l'horloge MIDI). À l'arrêt, une relecture en attente part après le calme. */
+  setPlaying(on: boolean) {
+    this.playing = on;
+    if (!on && this.state.changed) this.lastChange = Math.max(this.lastChange, this.clock() - this.calmMs + 500);
+  }
+
   /** Modifier des notes : affiché tout de suite, envoyé à l'OP-Z après 250 ms sans autre modification. */
   edit(e: NoteEdit) {
     if (!this.device) return;
@@ -167,8 +178,8 @@ export class ScreenSession {
         this.lastHello = now;
       }
       if (now - this.lastAck > 3500 && this.state.connected) this.emit({ connected: false });
-      // Des modifications signalées, puis 700 ms de calme : on relit la banque.
-      if (!this.rx && ((this.wantRefresh) || (this.state.changed && now - this.lastChange > 700))) {
+      // Des modifications signalées, puis 2 s de calme, à l'arrêt seulement : on relit la banque.
+      if (!this.rx && ((this.wantRefresh) || (this.state.changed && !this.playing && now - this.lastChange > this.calmMs))) {
         this.wantRefresh = false;
         await this.t.send(bankRequestFrame());
         this.emit({ reading: true });

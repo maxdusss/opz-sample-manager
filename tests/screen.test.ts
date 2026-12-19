@@ -1,5 +1,6 @@
 // L'écran contre l'OP-Z simulé : la banque du projet actif arrive, se relit sur demande, et un son s'écrit.
 import { describe, expect, it } from 'vitest';
+import { frame } from '../src/vendor/opz-core/index.ts';
 import { MAX_UPLOAD, ScreenSession, bankUploadFrames } from '../src/live/screen';
 import { FakeOpz, VirtualTransport, defaultFiles, project as proj } from '../src/vendor/opz-core/index.ts';
 
@@ -89,6 +90,25 @@ describe('écran OP-Z', () => {
     expect(s.state.writeError).toBeNull();
     const tr = dev.activeProject().track(pat, 4);
     expect([tr.step_count, tr.step_length]).toEqual([12, 2]);
+    await s.stop();
+  });
+
+  it('ne relit pas le projet pendant la lecture, seulement à l’arrêt', async () => {
+    const dev = new FakeOpz(defaultFiles());
+    const t = new VirtualTransport(dev);
+    const s = new ScreenSession(t, () => {}, () => {}, () => t.clock() * 1000, () => new Promise((r) => setTimeout(r, 0)));
+    s.start();
+    await runUntil(s, () => s.state.bank !== null, 4000);
+    const reads = dev.banksSent;
+    s.setPlaying(true);
+    (dev as unknown as { out: Uint8Array[] }).out.push(frame(0x02, Uint8Array.of(0, 0, 0, 0)));
+    await runUntil(s, () => s.state.changed, 2000);
+    const t0 = t.clock();
+    await runUntil(s, () => t.clock() - t0 > 6, 20000);
+    expect(dev.banksSent).toBe(reads); // 6 s de lecture : aucune relecture
+    s.setPlaying(false);
+    await runUntil(s, () => dev.banksSent > reads && !s.state.changed, 8000);
+    expect(s.state.changed).toBe(false);
     await s.stop();
   });
 });
