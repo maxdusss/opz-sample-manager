@@ -533,3 +533,13 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .roll-ruler > div > span.rb { color: var(--ink); font-weight: 600; }
 .roll-ruler > div > span.ro { opacity: .4; }
 .roll-ruler i { position: absolute; top: 4px; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; border-top: 7px solid var(--ink); }
+.roll-scale { gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.roll-scale select { font: inherit; font-size: 14px; border: 1px solid var(--ink); background: var(--paper); padding: 2px 4px; }
+.roll-row.out { position: absolute; left: 0; right: 0; pointer-events: none;
+  background: repeating-linear-gradient(45deg, #f3f3f3 0 4px, #fff 4px 8px); }
+.roll-row.root { position: absolute; left: 0; right: 0; pointer-events: none; background: #e9e9e9; }
+.roll-key.root { font-weight: 700; }
+.roll-scale { justify-content: flex-start; align-items: center; }
+.roll-scale > * { flex: 0 0 auto; }
+.roll-scale select { min-height: 0; height: 28px; width: auto; }
+.roll-scale .btn.small { min-height: 28px; }

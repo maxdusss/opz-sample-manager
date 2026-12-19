@@ -18,3 +18,17 @@ describe('piano roll', () => {
     expect(p.problems()).toEqual([]);
   });
 });
+
+describe('gammes', () => {
+  it('devine la gamme et la tonique', async () => {
+    const { guessScale, inScale, SCALES } = await import('../src/app/PianoRoll');
+    // Do mineur : Do Ré Mi♭ Fa Sol La♭ Si♭, Do le plus joué
+    expect(guessScale([60, 60, 62, 63, 65, 67, 68, 70, 72, 48])).toEqual({ root: 0, scale: 1 });
+    // La mineur, la même gamme que Do majeur : la tonique la plus jouée tranche
+    expect(guessScale([57, 57, 57, 59, 60, 62, 64, 65, 67, 69])).toEqual({ root: 9, scale: 1 });
+    expect(guessScale([])).toBeNull();
+    expect(inScale(61, 0, 0)).toBe(false);
+    expect(inScale(64, 0, 0)).toBe(true);
+    expect(SCALES[7]!.steps.length).toBe(5);
+  });
+});

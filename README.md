@@ -181,6 +181,7 @@ Onglet **écran** : ce que montrait l’app OP-Z de TE, par la même session (St
 
 - clic : une note (glisser tout de suite : sa durée) ; glisser une note : la déplacer ; bord droit : la durée (au quart de pas, ⌥ au tic près) ; ⌥ en déplaçant : micro-décalage (24 tics par pas) ; ⌘ en glissant : copier ;
 - Maj : lasso ; ⌘A : tout ; ⌫ ou double-clic : effacer ; ↑↓ : transposer (Maj : à l’octave) ; ←→ : un pas (⌥ : un tic) ;
+- **gamme** : tonique et gamme (majeure, mineure, modes, mineure harmonique, pentatoniques, blues), ou « deviner » d’après les notes du pattern ; les rangées hors gamme sont hachurées, la tonique grisée ; « replier sur la gamme » ne garde que ses notes (plus celles déjà jouées hors gamme), et ↑↓ ou glisser montent alors d’un degré ;
 - la bande « vélocité » se dessine à la souris ; « écouter » joue la note sur l’OP-Z pendant l’édition ;
 - « annuler » (⌘Z) remet le pattern d’avant le dernier envoi.
 

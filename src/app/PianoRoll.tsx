@@ -23,6 +23,40 @@ interface Props {
 const U = proj.STEP_UNITS;
 const NOTE = ['Do', 'Do♯', 'Ré', 'Ré♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
 const BLACK = new Set([1, 3, 6, 8, 10]);
+
+/** Gammes, en demi-tons depuis la tonique. */
+export const SCALES: { name: string; steps: number[] }[] = [
+  { name: 'majeure', steps: [0, 2, 4, 5, 7, 9, 11] },
+  { name: 'mineure', steps: [0, 2, 3, 5, 7, 8, 10] },
+  { name: 'dorien', steps: [0, 2, 3, 5, 7, 9, 10] },
+  { name: 'phrygien', steps: [0, 1, 3, 5, 7, 8, 10] },
+  { name: 'lydien', steps: [0, 2, 4, 6, 7, 9, 11] },
+  { name: 'mixolydien', steps: [0, 2, 4, 5, 7, 9, 10] },
+  { name: 'mineure harmonique', steps: [0, 2, 3, 5, 7, 8, 11] },
+  { name: 'penta majeure', steps: [0, 2, 4, 7, 9] },
+  { name: 'penta mineure', steps: [0, 3, 5, 7, 10] },
+  { name: 'blues', steps: [0, 3, 5, 6, 7, 10] },
+];
+
+export const inScale = (note: number, root: number, scale: number) =>
+  scale < 0 || SCALES[scale]!.steps.includes((((note - root) % 12) + 12) % 12);
+
+/** La gamme qui contient le plus de notes (à égalité : la première de la liste, tonique sur la note la plus jouée). */
+export function guessScale(notes: number[]): { root: number; scale: number } | null {
+  if (!notes.length) return null;
+  const count = Array(12).fill(0) as number[];
+  for (const n of notes) count[n % 12]++;
+  let best = { root: 0, scale: 0, score: -1 };
+  for (let scale = 0; scale < 7; scale++) {
+    for (let root = 0; root < 12; root++) {
+      const score = SCALES[scale]!.steps.reduce((a, st) => a + count[(root + st) % 12]!, 0) * 100 + count[root]!;
+      if (score > best.score) best = { root, scale, score };
+    }
+  }
+  return { root: best.root, scale: best.scale };
+}
+
+const stored = (k: string, d: number) => { const v = Number(localStorage.getItem(k)); return localStorage.getItem(k) !== null && Number.isFinite(v) ? v : d; };
 export const noteName = (n: number) => `${NOTE[n % 12]}${Math.floor(n / 12) - 1}`;
 const keyOf = (n: RollNote) => `${n.s}:${n.note}`;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -61,11 +95,32 @@ export function writeNotes(p: proj.Project, pat: number, track: number, next: Ro
 export function PianoRoll({ project, pat, track, stepCount, playPos, editable, onEdit, onAudition, onUndo }: Props) {
   const drum = track < 4;
   const hi = drum ? 76 : 127, lo = drum ? 53 : 0;
-  const rows = hi - lo + 1;
+  const [root, setRoot] = useState(() => stored('samplez-roll-root', 0));
+  const [scale, setScale] = useState(() => stored('samplez-roll-scale', -1));
+  const [fold, setFold] = useState(() => localStorage.getItem('samplez-roll-fold') === '1');
+  useEffect(() => {
+    localStorage.setItem('samplez-roll-root', String(root));
+    localStorage.setItem('samplez-roll-scale', String(scale));
+    localStorage.setItem('samplez-roll-fold', fold ? '1' : '0');
+  }, [root, scale, fold]);
+  const folded = !drum && fold && scale >= 0;
+  const baseNotes = useMemo(() => readNotes(project, pat, track), [project, pat, track]);
+  /** Les hauteurs affichées, de haut en bas : toutes, ou (replié) celles de la gamme plus celles qui ont des notes. */
+  const pitches = useMemo(() => {
+    const out: number[] = [];
+    const used = new Set(baseNotes.map((n) => n.note));
+    for (let n = hi; n >= lo; n--) if (!folded || inScale(n, root, scale) || used.has(n)) out.push(n);
+    return out;
+  }, [hi, lo, folded, root, scale, baseNotes]);
+  const rowIndex = useMemo(() => new Map(pitches.map((n, i) => [n, i])), [pitches]);
+  const rowOf = (n: number) => rowIndex.get(n) ?? pitches.findIndex((p) => p < n);
+  /** Monter ou descendre de `d` rangées (des degrés de la gamme quand c'est replié). */
+  const shift = (n: number, d: number) => pitches[clamp(rowOf(n) - d, 0, pitches.length - 1)]!;
+  const rows = pitches.length;
   const [viewH, setViewH] = useState(400);
-  const rowH = drum ? Math.max(14, Math.floor((viewH - 2) / rows)) : 12;
+  const rowH = drum ? Math.max(14, Math.floor((viewH - 2) / rows)) : folded ? 16 : 12;
   const max = proj.NOTES_PER_STEP[track]!;
-  const base = useMemo(() => readNotes(project, pat, track), [project, pat, track]);
+  const base = baseNotes;
   const [preview, setPreview] = useState<RollNote[] | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<string | null>(null);
@@ -102,9 +157,9 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
     if (!el || drum) return;
     const ns = readNotes(project, pat, track);
     const mid = ns.length ? (Math.max(...ns.map((n) => n.note)) + Math.min(...ns.map((n) => n.note))) / 2 : 60;
-    el.scrollTop = (hi - mid) * rowH - el.clientHeight / 2;
+    el.scrollTop = rowOf(Math.round(mid)) * rowH - el.clientHeight / 2;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track, pat]);
+  }, [track, pat, folded]);
 
   useEffect(() => {
     if (!msg) return;
@@ -127,7 +182,7 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
     const r = gridRef.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const noteAtY = (y: number) => clamp(hi - Math.floor(y / rowH), lo, hi);
+  const noteAtY = (y: number) => pitches[clamp(Math.floor(y / rowH), 0, pitches.length - 1)]!;
   const left = (n: RollNote) => (n.s + n.micro / 24) * colW;
 
   // -- souris sur la grille -----------------------------------------------------------------------------------------
@@ -180,11 +235,11 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
     const set = new Set(d.kind === 'select' ? [] : d.keys);
     if (d.kind === 'move') {
       const dt = alt ? Math.round(((x - d.x) / colW) * 24) : Math.round((x - d.x) / colW) * 24;
-      const dn = Math.round(-(y - d.y) / rowH);
+      const dr = Math.round(-(y - d.y) / rowH);
       const moved = orig.current.filter((n) => set.has(keyOf(n))).map((n) => {
         const ticks = clamp(n.s * 24 + n.micro + dt, -12, proj.STEPS * 24 - 13);
         const s = Math.floor((ticks + 12) / 24);
-        return { ...n, s, micro: ticks - s * 24, note: clamp(n.note + dn, lo, hi) };
+        return { ...n, s, micro: ticks - s * 24, note: shift(n.note, dr) };
       });
       const keys = new Set(moved.map(keyOf));
       const rest = orig.current.filter((n) => (d.dupe || !set.has(keyOf(n))) && !keys.has(keyOf(n)));
@@ -208,7 +263,7 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
       const [x0, x1] = [Math.min(d.x0, x), Math.max(d.x0, x)], [y0, y1] = [Math.min(d.y0, y), Math.max(d.y0, y)];
       const next = new Set(d.add);
       for (const n of notes) {
-        const nx = left(n), ny = (hi - n.note) * rowH;
+        const nx = left(n), ny = rowOf(n.note) * rowH;
         if (nx + (len(n.duration) / U) * colW > x0 && nx < x1 && ny + rowH > y0 && ny < y1) next.add(keyOf(n));
       }
       setSel(next);
@@ -219,7 +274,7 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
     const next = transform(d, x, y, e.altKey);
     if (d.kind === 'move') {
       const first = orig.current.find((n) => d.keys.includes(keyOf(n)));
-      const pitch = first ? clamp(first.note + Math.round(-(y - d.y) / rowH), lo, hi) : null;
+      const pitch = first ? shift(first.note, Math.round(-(y - d.y) / rowH)) : null;
       if (pitch != null && pitch !== heard.current) { heard.current = pitch; if (pitch !== first!.note) onAudition?.(pitch); }
     }
     setPreview(next);
@@ -267,7 +322,8 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
     const moved = base.filter((n) => sel.has(keyOf(n))).map((n) => {
       const ticks = clamp(n.s * 24 + n.micro + dt, -12, proj.STEPS * 24 - 13);
       const s = Math.floor((ticks + 12) / 24);
-      return { ...n, s, micro: ticks - s * 24, note: clamp(n.note + dn, lo, hi) };
+      const note = !dn ? n.note : Math.abs(dn) === 12 || !folded ? clamp(n.note + dn, lo, hi) : shift(n.note, dn);
+      return { ...n, s, micro: ticks - s * 24, note };
     });
     const keys = new Set(moved.map(keyOf));
     if (dn && moved[0]) onAudition?.(moved[0].note);
@@ -305,11 +361,31 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
     const a = n.s + n.micro / 24;
     return playPos >= a && playPos < a + len(n.duration) / U;
   }).map(keyOf)) : new Set<string>();
-  const rowLabel = (n: number) => (drum ? `${n - 52}` : n % 12 === 0 ? noteName(n) : '');
+  const rowLabel = (n: number) => (drum ? `${n - 52}` : n % 12 === (scale >= 0 ? root : 0) ? noteName(n) : folded ? NOTE[n % 12] : '');
   const selNotes = notes.filter((n) => sel.has(keyOf(n)));
 
   return (
     <div className="roll">
+      {!drum && (
+        <div className="row roll-scale">
+          <span className="label">gamme</span>
+          <select aria-label="Tonique" value={root} onChange={(e) => setRoot(Number(e.target.value))} disabled={scale < 0}>
+            {NOTE.map((n, i) => <option key={n} value={i}>{n}</option>)}
+          </select>
+          <select aria-label="Gamme" value={scale} onChange={(e) => setScale(Number(e.target.value))}>
+            <option value={-1}>aucune</option>
+            {SCALES.map((sc, i) => <option key={sc.name} value={i}>{sc.name}</option>)}
+          </select>
+          <button type="button" className="btn small" onClick={() => {
+            const all: number[] = [];
+            for (let t = 4; t < 8; t++) for (const n of readNotes(project, pat, t)) all.push(n.note);
+            const g = guessScale(all.length ? all : base.map((n) => n.note));
+            if (g) { setRoot(g.root); setScale(g.scale); } else setMsg('pas de notes pour deviner la gamme');
+          }}>deviner</button>
+          <label className="check"><input type="checkbox" checked={fold} disabled={scale < 0} onChange={(e) => setFold(e.target.checked)} /> replier sur la gamme</label>
+          {scale >= 0 && base.some((n) => !inScale(n.note, root, scale)) && <span className="label">{base.filter((n) => !inScale(n.note, root, scale)).length} note(s) hors gamme</span>}
+        </div>
+      )}
       <div className="roll-ruler" style={{ ['--sbw' as string]: `${sbw}px` }} aria-hidden="true">
         <span />
         <div>
@@ -321,10 +397,9 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
       </div>
       <div className="roll-scroll" ref={scroller}>
         <div className="roll-keys" style={{ height: rows * rowH }} aria-hidden="true">
-          {Array.from({ length: rows }, (_, i) => {
-            const n = hi - i;
+          {pitches.map((n) => {
             return (
-              <div key={n} className={`roll-key ${!drum && BLACK.has(n % 12) ? 'black' : ''}`} style={{ height: rowH }}
+              <div key={n} className={`roll-key ${!drum && !folded && BLACK.has(n % 12) ? 'black' : ''} ${!drum && scale >= 0 && n % 12 === root ? 'root' : ''}`} style={{ height: rowH }}
                 onPointerDown={() => onAudition?.(n)} title={drum ? `touche ${n - 52}` : noteName(n)}>
                 {rowLabel(n)}
               </div>
@@ -338,9 +413,11 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
             const k = (e.target as HTMLElement).closest<HTMLElement>('[data-key]')?.dataset.key;
             if (k) remove(new Set([k]));
           }}>
-          {Array.from({ length: rows }, (_, i) => {
-            const n = hi - i;
-            return !drum && BLACK.has(n % 12) ? <div key={n} className="roll-row black" style={{ top: i * rowH, height: rowH }} /> : null;
+          {pitches.map((n, i) => {
+            if (drum) return null;
+            const out = scale >= 0 && !inScale(n, root, scale);
+            const cls = out ? 'out' : scale >= 0 && n % 12 === root ? 'root' : scale < 0 && BLACK.has(n % 12) ? 'black' : '';
+            return cls ? <div key={n} className={`roll-row ${cls}`} style={{ top: i * rowH, height: rowH }} /> : null;
           })}
           {Array.from({ length: proj.STEPS + 1 }, (_, s) => (
             <div key={`c${s}`} className={`roll-col ${s % 4 === 0 ? 'rb' : ''}`} style={{ left: s * colW }} />
@@ -351,7 +428,7 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
             return (
               <div key={k} data-key={k}
                 className={`roll-note ${sel.has(k) ? 'sel' : ''} ${playing.has(k) ? 'now' : ''} ${n.duration <= 0 ? 'open' : ''}`}
-                style={{ left: left(n), top: (hi - n.note) * rowH, width: Math.max(5, (len(n.duration) / U) * colW - 1), height: rowH - 1,
+                style={{ left: left(n), top: rowOf(n.note) * rowH, width: Math.max(5, (len(n.duration) / U) * colW - 1), height: rowH - 1,
                   opacity: 0.35 + (0.65 * n.velocity) / 127 }}
                 title={`${drum ? `touche ${n.note - 52}` : noteName(n.note)} · pas ${n.s + 1}${n.micro ? ` ${n.micro > 0 ? '+' : ''}${n.micro} tics` : ''} · vélocité ${n.velocity} · ${n.duration > 0 ? `${(n.duration / U).toFixed(2).replace(/\.?0+$/, '')} pas` : 'ouverte'}`} />
             );
