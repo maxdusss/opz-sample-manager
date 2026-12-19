@@ -81,5 +81,5 @@ export async function diskBackup(
   if (!files.some((f) => f.path.startsWith('samplepacks/'))) {
     throw new Error('ce dossier ne ressemble pas au disque de l’OP-Z (pas de samplepacks/)');
   }
-  return makeZip(backupName('disque'), files, { kind: 'disque', note: 'Copie complète du disque en content mode, samples compris.' });
+  return makeZip(backupName('disque'), files, { kind: 'disque', note: 'Copie du disque en content mode : projets, réglages et samples enregistrés sur l’OP-Z. Les packs « ~nom » sont vides en content mode : leur son n’est pas copié.' });
 }

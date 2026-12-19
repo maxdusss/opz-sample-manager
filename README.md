@@ -86,4 +86,15 @@ Le bouton **démo** fait tout cela contre un OP-Z simulé, sans appareil.
 Bouton **backup** dans l’en-tête. Chaque backup est téléchargé en `.zip` daté (`opz-backup-usb-2026-12-18-19h12.zip`) et gardé dans l’historique du navigateur.
 
 - **USB, sans redémarrer** : `settings/plugs.json`, `settings/slotConfiguration.json` et les 10 projets. Les samples ne sont pas inclus : le protocole USB ne permet pas de les relire.
-- **Disque complet (content mode)** : tout le disque de l’OP-Z, samples compris, en lecture seule. Éjecter ensuite dans le Finder.
+- **Disque complet (content mode)** : tout le disque de l’OP-Z, en lecture seule. Contient les projets, les réglages et les samples enregistrés sur l’OP-Z (`user….aif`) ou posés à la main. Les packs déjà stockés (`~nom.aif`) sont vides en content mode : leur son n’est pas copié. Éjecter ensuite dans le Finder.
+
+### Restaurer
+
+« ouvrir un .zip » ou « restaurer » dans l’historique, OP-Z connecté en mode normal.
+
+1. **Comparer** : backup de sécurité USB (gardé dans l’historique), puis comparaison avec l’OP-Z. Rien n’est écrit.
+2. **Projets** : coche ceux à remplacer. Ouvre d’abord sur l’OP-Z un projet que tu ne restaures pas (le projet ouvert perdrait ses changements non sauvegardés). Chaque projet est relu ; si une relecture diffère, tous reviennent comme avant.
+3. **Carte des slots** (backup USB) : restaurée seulement si chaque son qu’elle cite est encore sur l’OP-Z ; relue et remise comme avant si besoin.
+4. **Samples** (backup disque) : chaque sample avec son son peut être renvoyé dans son slot d’origine par l’envoi habituel.
+
+`plugs.json` n’est jamais réécrit.

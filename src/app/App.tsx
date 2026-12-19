@@ -357,7 +357,10 @@ export function App() {
         </div>
       )}
 
-      {showBackup && <BackupPanel opz={plugs ? opz.current : null} busy={!!busy} setBusy={setBusy} onClose={() => setShowBackup(false)} />}
+      {showBackup && (
+        <BackupPanel opz={plugs ? opz.current : null} busy={!!busy} setBusy={setBusy} onClose={() => setShowBackup(false)}
+          onChanged={refresh} onResend={(p, t, slot) => void sendPrepared(p, t, slot)} />
+      )}
 
       {ask && (
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="ask-title">
