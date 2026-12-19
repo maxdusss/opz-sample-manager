@@ -424,3 +424,11 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .kits .detail-side > .msg { grid-column: 1 / -1; }
 .kits .detail-side .send .row.wrap { flex-direction: column; align-items: stretch; gap: 6px; }
 .kits .detail-side .send select { width: 100%; }
+
+/* -- découpe en plein écran ------------------------------------------------------------------------------------ */
+.slicer-full { position: fixed; inset: 0; z-index: 60; background: var(--paper); padding: 16px 28px; display: flex; flex-direction: column; gap: 10px; }
+.slicer-full > .row:first-child { justify-content: flex-start; gap: 12px 24px; }
+.slicer-full > .row:first-child > .row { margin-left: auto; }
+.slicer-full h2 { font-size: 26px; }
+.slicer-full .slice-wave { flex: 1 1 auto; height: auto; min-height: 200px; border: 1px solid var(--ink); }
+.slicer-full input[type=range] { width: 260px; }

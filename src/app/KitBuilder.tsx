@@ -571,7 +571,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
             </div>
             <p className="label">{source.pad ? `Les tranches remplacent la touche ${source.pad.index + 1}, puis remplissent les touches libres qui suivent. ` : ''}Clic dans le vide : ajouter un repère · clic sur un repère (sa ligne ou son numéro) : le choisir et l’écouter · glisser : le déplacer · Suppr : le retirer · flèches : l’ajuster (Maj : au millième).</p>
             <SliceEditor samples={source.x} markers={markers} onChange={setMarkers} selected={selMarker}
-              onSelect={setSelMarker}
+              onSelect={setSelMarker} title={`découpe${source.pad ? ` de la touche ${source.pad.index + 1}` : ''} : ${source.name}`}
               onPick={(i, list) => { const p = slicesFromMarkers(source.x, list)[i]; if (p) play(p); }} />
           </section>
         )}
