@@ -22,6 +22,8 @@ interface Props {
   onSend: (data: Uint8Array, name: string, notes: string[], track: number, slot: number) => void;
   /** Sons venus de la bibliothèque (bouton « → kit ») : posés sur les touches libres. */
   incoming?: { files: File[]; nonce: number } | null;
+  /** Un son du sampler : posé sur la première touche libre, et ouvert dans l'éditeur de découpe. */
+  incomingSlice?: { name: string; x: Int16Array; nonce: number } | null;
 }
 
 const DRUM_TRACKS = ['kick', 'snare', 'perc', 'sample'];
@@ -47,7 +49,7 @@ const stemText = (p: StemProgress) => p.phase === 'download'
   ? `téléchargement du modèle (une seule fois) : ${Math.round(p.loaded / 1e6)} / ${Math.round(p.total / 1e6)} Mo`
   : p.phase === 'load' ? 'préparation du modèle…' : `séparation : ${Math.round(p.progress * 100)} %`;
 
-export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props) {
+export function KitBuilder({ connected, busy, targets, onSend, incoming, incomingSlice }: Props) {
   const [cells, setCells] = useState<(Cell | null)[]>(() => Array(DRUM_SLICES).fill(null));
   const [sel, setSel] = useState(0);
   const [name, setName] = useState('nouveau kit');
@@ -165,6 +167,22 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
       if (free[0] !== undefined && k) setSel(free[0]);
     })();
   }, [incoming?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!incomingSlice) return;
+    const next = [...cellsRef.current];
+    let index = next.findIndex((c) => !c);
+    if (index < 0) { setNote('plus de touche libre : vide une touche pour découper ce son'); return; }
+    next[index] = { name: incomingSlice.name, raw: incomingSlice.x, gainDb: 0, reverse: false, x2: false };
+    setCells(next);
+    setSel(index);
+    const m = autoMarkers(incomingSlice.x, mode === 'onsets' ? 'onsets' : Number(mode), onsets);
+    setSource({ name: incomingSlice.name, x: incomingSlice.x, pad: { index, gainDb: 0, x2: false } });
+    setMarkers(m);
+    setSelMarker(null);
+    setNote(`« ${incomingSlice.name} » sur la touche ${index + 1} : ${m.length} repère${m.length > 1 ? 's' : ''} posé${m.length > 1 ? 's' : ''}, ajuste-les puis « appliquer aux touches »`);
+    setTimeout(() => slicePanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+  }, [incomingSlice?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const importLong = async (f: File) => {
     setNote(null);

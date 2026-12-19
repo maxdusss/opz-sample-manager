@@ -89,8 +89,13 @@ export async function prepareSynth(file: File, opts: { x2?: boolean } = {}): Pro
     const f = parseAif(data);
     return { data, name: stem(file.name), seconds: f.frames / SAMPLE_RATE, notes: ['sample OP-1 envoyé tel quel'] };
   }
+  return prepareSynthSamples(await decodeMono44k(file), stem(file.name), opts);
+}
+
+/** Sample synth à partir d'échantillons mono 44,1 kHz (le sampler, ou un fichier décodé). */
+export function prepareSynthSamples(raw: Int16Array, name: string, opts: { x2?: boolean } = {}): Prepared {
   const notes: string[] = [];
-  const t = trimSilence(await decodeMono44k(file));
+  const t = trimSilence(raw);
   let s = t.samples;
   const saved = t.removedStart + t.removedEnd;
   if (saved > SAMPLE_RATE / 100) notes.push(`silences coupés : ${(saved / SAMPLE_RATE).toFixed(2)} s en moins`);
@@ -102,8 +107,8 @@ export async function prepareSynth(file: File, opts: { x2?: boolean } = {}): Pro
     notes.push('vitesse ×2 : moitié de place, l’OP-Z le rejoue une octave plus bas (note de base Do 5 dans le fichier)');
   }
   notes.push('note jouée sur la touche Do : celle du son d’origine (réglage de la hauteur plus tard)');
-  const sample = buildSynthSample(s, stem(file.name), opts.x2 ? 2 * C4 : C4);
-  return { data: writeAif(sample), name: stem(file.name), seconds, notes };
+  const sample = buildSynthSample(s, name, opts.x2 ? 2 * C4 : C4);
+  return { data: writeAif(sample), name, seconds, notes };
 }
 
 const stem = (n: string) => n.replace(/\.[^.]+$/, '');

@@ -121,3 +121,15 @@ Dans le panneau de découpe (mode « sur les attaques ») : **seuil** (vers la g
 ## Push to OP-Z
 
 Les envois, remplacements et suppressions ne s’écrivent plus tout de suite : ils s’ajoutent aux **modifications en attente** (slots hachurés, barre en bas de l’écran). « push to OP-Z » les applique d’un coup après confirmation : backup, chaque son envoyé et vérifié, carte des slots écrite une seule fois, relecture. Un son qui échoue reste en attente sans bloquer les autres ; si la relecture diffère, la carte des slots revient comme avant. Fermer l’onglet avec des modifications en attente demande confirmation.
+
+## Sampler
+
+Onglet **sampler** : enregistrer ce qui joue, comme sur une platine.
+
+- **Sources** : « capturer un onglet » (choisis l’onglet dans la fenêtre de Chrome et coche « Partager aussi l’audio de l’onglet »), « entrée audio » (carte son, micro, platine), ou un fichier (aussi en glissant un son de la bibliothèque sur le disque). L’app ne télécharge rien depuis YouTube ou Spotify : elle enregistre seulement ce que tu fais jouer. Spotify protège son audio, la capture d’un onglet Spotify peut donner du silence.
+- **Disque** qui tourne à l’enregistrement et à la lecture, à la vitesse du pitch ; vumètre d’entrée ; 120 s au plus ; silence coupé au début et à la fin.
+- **Pitch façon platine** (vitesse et hauteur ensemble) : −12 à +12 demi-tons, raccourcis 33 → 45 (+5,2), 45 → 33, ×½, ×2, réglage fin.
+- **Sélection** à la souris sur la forme d’onde (double-clic : tout), lecture en boucle.
+- **Garder** : → découper dans le kit (première touche libre, éditeur de découpe ouvert), → synth (piste et slot, ×2 possible, ajouté au push), ou .wav.
+
+Les samples de morceaux commerciaux doivent être libérés pour une sortie officielle.
