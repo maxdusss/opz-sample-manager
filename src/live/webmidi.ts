@@ -3,6 +3,15 @@
 
 import { MIDIStreamParser, type Transport } from '../vendor/opz-core/index.ts';
 
+/** Notes, molettes et horloge de l'OP-Z, pour l'écran. */
+export type LiveMidi =
+  | { kind: 'note'; channel: number; note: number; velocity: number }
+  | { kind: 'cc'; channel: number; cc: number; value: number }
+  | { kind: 'clock' | 'start' | 'stop' | 'continue' };
+
+export const liveMidi = new EventTarget();
+const emit = (m: LiveMidi) => liveMidi.dispatchEvent(new CustomEvent<LiveMidi>('midi', { detail: m }));
+
 export class WebMidiTransport implements Transport {
   private queue: Uint8Array[] = [];
   private waiter: ((m: Uint8Array | null) => void) | null = null;
@@ -11,7 +20,21 @@ export class WebMidiTransport implements Transport {
   private constructor(private input: MIDIInput, private output: MIDIOutput) {
     input.onmidimessage = (e) => {
       if (!e.data) return;
-      for (const ev of this.parser.feed(e.data)) if (ev.type === 'sysex') this.push(ev.data);
+      const d = e.data;
+      // Messages de canal (Web MIDI les livre entiers) : notes et molettes, pour l'écran.
+      if (d[0]! >= 0x80 && d[0]! < 0xf0) {
+        const kind = d[0]! & 0xf0, channel = (d[0]! & 0x0f) + 1;
+        if (kind === 0x90 && d[2]! > 0) emit({ kind: 'note', channel, note: d[1]!, velocity: d[2]! });
+        else if (kind === 0xb0) emit({ kind: 'cc', channel, cc: d[1]!, value: d[2]! });
+        return;
+      }
+      for (const ev of this.parser.feed(d)) {
+        if (ev.type === 'sysex') this.push(ev.data);
+        else if (ev.byte === 0xf8) emit({ kind: 'clock' });
+        else if (ev.byte === 0xfa) emit({ kind: 'start' });
+        else if (ev.byte === 0xfb) emit({ kind: 'continue' });
+        else if (ev.byte === 0xfc) emit({ kind: 'stop' });
+      }
     };
   }
 

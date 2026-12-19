@@ -1,0 +1,267 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { type Doc, project as proj } from '../vendor/opz-core/index.ts';
+import { CC_PARAMS, ScreenSession, type ScreenState, type SharedPort, ccToByte } from '../live/screen';
+import { type LiveMidi, liveMidi } from '../live/webmidi';
+
+interface Props {
+  /** L'onglet est affiché : la session ne tourne que dans ce cas. */
+  active: boolean;
+  port: SharedPort | null;
+  plugs: Doc | null;
+  /** Mode démo : l'OP-Z simulé répond sans attendre, on laisse respirer la page. */
+  demo: boolean;
+  /** Horloge en ms (virtuelle en démo). */
+  clockMs?: () => number;
+}
+
+const TRACK_LABELS = ['kick', 'snare', 'perc', 'sample', 'bass', 'lead', 'arp', 'chord', 'fx 1', 'fx 2', 'tape', 'master', 'perform', 'module', 'lights', 'motion'];
+const PAGES: { title: string; params: proj.Param[] }[] = [
+  { title: 'sons', params: ['p1', 'p2', 'filter', 'resonance'] },
+  { title: 'enveloppe', params: ['attack', 'decay', 'sustain', 'release'] },
+  { title: 'LFO', params: ['lfo_depth', 'lfo_speed', 'lfo_value', 'lfo_shape'] },
+  { title: 'mix', params: ['fx1', 'fx2', 'pan', 'level'] },
+  { title: 'jeu', params: ['portamento', 'note_style'] },
+];
+const PARAM_LABEL: Record<string, string> = {
+  p1: 'P1', p2: 'P2', filter: 'filtre', resonance: 'résonance', attack: 'attaque', decay: 'déclin', sustain: 'maintien',
+  release: 'relâche', lfo_depth: 'profondeur', lfo_speed: 'vitesse', lfo_value: 'destination', lfo_shape: 'forme',
+  fx1: 'envoi FX 1', fx2: 'envoi FX 2', pan: 'pan', level: 'niveau', portamento: 'portamento', note_style: 'style de note',
+};
+const NOTE = ['Do', 'Do♯', 'Ré', 'Ré♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
+const noteName = (n: number) => `${NOTE[n % 12]}${Math.floor(n / 12) - 1}`;
+const base = (p: string) => p.split('/').pop()!.replace(/\.(aif|aiff|engine)$/i, '').replace(/^opzk_/, '');
+
+export function Screen({ active, port, plugs, demo, clockMs }: Props) {
+  const [state, setState] = useState<ScreenState | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [sel, setSel] = useState(0);
+  const [follow, setFollow] = useState(true);
+  const [override, setOverride] = useState<Map<number, number[]>>(new Map());
+  const [hits, setHits] = useState<Map<number, number>>(new Map());
+  const [transport, setTransport] = useState<{ playing: boolean; clocks: number; bpm: number | null }>({ playing: false, clocks: 0, bpm: null });
+  const [now, setNow] = useState(Date.now());
+  const session = useRef<ScreenSession | null>(null);
+  const pending = useRef<Map<number, number[]>>(new Map());
+  const sendTimer = useRef<number | null>(null);
+
+  // -- session : seulement quand l'onglet est affiché et que le port est libre --------------------------------------
+  useEffect(() => {
+    if (!active || !port) return;
+    const s = new ScreenSession(port.base, (st) => setState({ ...st }), () => {}, clockMs ?? (() => performance.now()),
+      demo ? () => new Promise((r) => setTimeout(r, 12)) : async () => {});
+    session.current = s;
+    port.attach({ pause: async () => { setPaused(true); await s.stop(); }, resume: () => { setPaused(false); s.start(); } });
+    s.start();
+    return () => { port.detach(); session.current = null; void s.stop(); };
+  }, [active, port, demo, clockMs]);
+
+  // Un nouveau projet sur l'OP-Z : relire la banque.
+  useEffect(() => {
+    if (state?.project != null && state.address != null && state.project !== state.address >> 4) session.current?.refresh();
+  }, [state?.project, state?.address]);
+
+  // Une nouvelle banque remplace les valeurs reçues par les molettes.
+  useEffect(() => { setOverride(new Map()); }, [state?.readAt]);
+
+  // -- MIDI en direct : notes (activité), molettes (réglages, piste suivie), horloge (tempo, lecture) ---------------
+  useEffect(() => {
+    if (!active) return;
+    let clocks = 0, last = 0, interval = 0;
+    const on = (e: Event) => {
+      const m = (e as CustomEvent<LiveMidi>).detail;
+      if (m.kind === 'note') setHits((h) => new Map(h).set(m.channel - 1, Date.now()));
+      else if (m.kind === 'cc' && m.cc >= 1 && m.cc <= 16) {
+        const t = m.channel - 1;
+        const param = CC_PARAMS[m.cc - 1]!;
+        if (follow) setSel(t);
+        setOverride((o) => {
+          const cur = o.get(t) ?? soundOf(t);
+          if (!cur) return o;
+          const next = cur.slice();
+          next[proj.PARAMS.indexOf(param)] = ccToByte(m.value);
+          return new Map(o).set(t, next);
+        });
+      } else if (m.kind === 'start') { clocks = 0; setTransport((x) => ({ ...x, playing: true, clocks: 0 })); }
+      else if (m.kind === 'continue') setTransport((x) => ({ ...x, playing: true }));
+      else if (m.kind === 'stop') setTransport((x) => ({ ...x, playing: false }));
+      else if (m.kind === 'clock') {
+        const t = performance.now();
+        if (last) interval = interval ? interval * 0.9 + (t - last) * 0.1 : t - last;
+        last = t;
+        clocks++;
+        if (clocks % 6 === 0) setTransport((x) => ({ ...x, clocks, bpm: interval ? 60000 / (interval * 24) : null }));
+      }
+    };
+    liveMidi.addEventListener('midi', on);
+    return () => liveMidi.removeEventListener('midi', on);
+  });
+
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => setNow(Date.now()), 120);
+    return () => clearInterval(id);
+  }, [active]);
+
+  // -- le projet lu ------------------------------------------------------------------------------------------------
+  const project = useMemo(() => (state?.bank ? new proj.Project(undefined, state.bank) : null), [state?.bank]);
+  const pat = state?.pattern ?? (state?.address != null ? state.address & 0x0f : 0);
+  const plugName = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const p of plugs?.plugs ?? []) m.set(Number(p.id), p.samples ? base(p.samples) : p.engine ? base(p.engine) : `#${p.id}`);
+    return (id: number) => m.get(id) ?? (id ? `#${id}` : '—');
+  }, [plugs]);
+
+  function soundOf(t: number): number[] | null {
+    return project ? project.sound(pat, t) : null;
+  }
+  const sound = (t: number) => override.get(t) ?? soundOf(t);
+
+  /** Modifier un réglage : affiché tout de suite, envoyé à l'OP-Z au plus toutes les 40 ms (comme l'app de TE). */
+  const edit = (t: number, param: proj.Param, v: number) => {
+    const cur = sound(t);
+    if (!cur) return;
+    const next = cur.slice();
+    next[proj.PARAMS.indexOf(param)] = v;
+    setOverride((o) => new Map(o).set(t, next));
+    pending.current.set(t, next);
+    if (sendTimer.current) return;
+    sendTimer.current = window.setTimeout(async () => {
+      sendTimer.current = null;
+      const items = [...pending.current];
+      pending.current.clear();
+      for (const [track, values] of items) await session.current?.setSound(track, values);
+    }, 40);
+  };
+
+  // -- rendu -------------------------------------------------------------------------------------------------------
+  if (!port) {
+    return (
+      <div className="screen">
+        <h1>écran</h1>
+        <p className="muted">Connecte l’OP-Z (bouton connecter) ou lance la démo. Ferme l’app OP-Z de TE avant : l’OP-Z ne parle qu’à une app à la fois.</p>
+      </div>
+    );
+  }
+
+  const track = project?.track(pat, sel);
+  const stepCount = track ? Math.max(1, Math.min(16, track.step_count || 16)) : 16;
+  const playStep = transport.playing ? Math.floor(transport.clocks / 6) % stepCount : -1;
+  const values = sound(sel);
+  const readAgo = state?.readAt ? Math.max(0, Math.round((now - state.readAt) / 1000)) : null;
+  const status = paused ? 'en pause : un échange de fichiers est en cours'
+    : !state?.connected ? 'connexion à l’OP-Z…'
+      : state.reading ? 'lecture du projet…'
+        : state.changed ? 'modifications sur l’OP-Z : relecture…'
+          : readAgo !== null ? `à jour${readAgo > 2 ? ` (lu il y a ${readAgo} s)` : ''}` : 'en attente du projet…';
+  const editable = !!project && !paused && !!state?.connected;
+
+  return (
+    <div className="screen">
+      <div className="row wrap screen-head">
+        <h1>écran</h1>
+        <span className={`dot ${state?.connected && !paused ? 'on' : ''}`} aria-hidden="true" />
+        <span className="label" aria-live="polite">{status}</span>
+        <span className="screen-facts">
+          {state?.project != null && <span>projet <strong>{state.project + 1}</strong></span>}
+          <span>pattern <strong>{pat + 1}</strong></span>
+          <span>tempo <strong>{transport.bpm ? Math.round(transport.bpm) : '—'}</strong></span>
+          <span>{transport.playing ? '▶ lecture' : '■ arrêt'}</span>
+        </span>
+        <span className="row" style={{ marginLeft: 'auto' }}>
+          <label className="check"><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> suivre la piste de l’OP-Z</label>
+          <button type="button" className="btn small" disabled={paused || !state?.connected} onClick={() => session.current?.refresh()}>relire</button>
+        </span>
+      </div>
+
+      {!project ? (
+        <p className="muted">{state?.connected ? 'Lecture du projet actif…' : 'En attente de l’OP-Z. Si rien ne vient, ferme l’app OP-Z de TE : l’OP-Z ne parle qu’à une app à la fois.'}</p>
+      ) : (
+        <div className="screen-grid">
+          <ul className="screen-tracks" aria-label="Pistes">
+            {TRACK_LABELS.map((label, t) => {
+              const tr = project.track(pat, t);
+              const notes = Array.from({ length: 16 }, (_, s) => project.notes(pat, t, s).length).reduce((a, b) => a + b, 0);
+              const lit = now - (hits.get(t) ?? 0) < 160;
+              return (
+                <li key={t}>
+                  <button type="button" className={`screen-track ${t === sel ? 'sel' : ''} ${project.muted(pat, t) ? 'muted' : ''}`}
+                    aria-pressed={t === sel} onClick={() => setSel(t)}>
+                    <span className={`led ${lit ? 'on' : ''}`} aria-hidden="true" />
+                    <span className="name">{label}</span>
+                    <span className="plug" title={plugName(tr.plug)}>{t < 8 ? plugName(tr.plug) : ''}</span>
+                    <span className="meta">{project.muted(pat, t) ? 'muet' : notes ? `${notes} n.` : ''}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
+          <section className="screen-main" aria-label="Séquence">
+            <div className="row">
+              <h2>{TRACK_LABELS[sel]} <span className="label">· {stepCount} pas{track && sel < 8 ? ` · ${plugName(track.plug)}` : ''}</span></h2>
+            </div>
+            <div className="steps" role="grid" aria-label={`Pas de ${TRACK_LABELS[sel]}`}>
+              {Array.from({ length: 16 }, (_, s) => {
+                const notes = project.notes(pat, sel, s);
+                const step = project.step(pat, sel, s);
+                const locks = Object.keys(step.locks);
+                return (
+                  <div key={s} role="gridcell" className={`step ${s >= stepCount ? 'off' : ''} ${notes.length ? 'on' : ''} ${s === playStep ? 'now' : ''}`}
+                    title={locks.length ? `verrous : ${locks.map((l) => PARAM_LABEL[l] ?? l).join(', ')}` : undefined}>
+                    <span className="n">{s + 1}</span>
+                    <span className="notes">{notes.map((n) => noteName(n.note)).join(' ')}</span>
+                    {notes.length > 0 && <span className="vel" style={{ width: `${Math.round((Math.max(...notes.map((n) => n.velocity)) / 127) * 100)}%` }} />}
+                    {locks.length > 0 && <span className="lock" aria-label="verrou de paramètre">●</span>}
+                  </div>
+                );
+              })}
+            </div>
+
+            <h3>pattern {pat + 1} : toutes les pistes</h3>
+            <div className="overview" role="img" aria-label="Vue d’ensemble du pattern">
+              {TRACK_LABELS.slice(0, 11).map((label, t) => {
+                const n = Math.max(1, Math.min(16, project.track(pat, t).step_count || 16));
+                return (
+                  <button key={t} type="button" className={`ov-row ${t === sel ? 'sel' : ''}`} onClick={() => setSel(t)} aria-label={label}>
+                    <span className="ov-name">{label}</span>
+                    {Array.from({ length: 16 }, (_, s) => (
+                      <span key={s} className={`ov ${s >= n ? 'off' : ''} ${project.notes(pat, t, s).length ? 'on' : ''} ${transport.playing && s === Math.floor(transport.clocks / 6) % n ? 'now' : ''}`} />
+                    ))}
+                  </button>
+                );
+              })}
+            </div>
+
+            <h3>patterns du projet</h3>
+            <div className="patterns">
+              {Array.from({ length: 16 }, (_, i) => (
+                <span key={i} className={`pt ${i === pat ? 'cur' : ''} ${project.patternHasNotes(i) ? 'notes' : project.patternInUse(i) ? 'used' : ''}`}
+                  title={i === pat ? 'pattern en cours' : project.patternHasNotes(i) ? 'des notes' : 'vide'}>{i + 1}</span>
+              ))}
+            </div>
+          </section>
+
+          <section className="screen-sound" aria-label={`Son de ${TRACK_LABELS[sel]}`}>
+            <h2>son <span className="label">· {TRACK_LABELS[sel]}</span></h2>
+            {!values ? <p className="label">—</p> : PAGES.map((page) => (
+              <fieldset key={page.title} className="page">
+                <legend>{page.title}</legend>
+                {page.params.map((param) => {
+                  const v = values[proj.PARAMS.indexOf(param)] ?? 0;
+                  return (
+                    <label key={param} className="knob">
+                      <span className="row"><span>{PARAM_LABEL[param]}</span><span className="label">{v}</span></span>
+                      <input type="range" min={0} max={255} value={v} disabled={!editable}
+                        onChange={(e) => edit(sel, param, Number(e.target.value))} />
+                    </label>
+                  );
+                })}
+              </fieldset>
+            ))}
+            <p className="label">{editable ? 'Les réglages changent tout de suite sur l’OP-Z, dans le pattern en cours.' : 'Modification possible une fois le projet lu.'}</p>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

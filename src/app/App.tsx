@@ -22,10 +22,12 @@ import { BackupPanel } from './BackupPanel';
 import { Library } from './Library';
 import { Sampler } from './Sampler';
 import { Synth } from './Synth';
+import { Screen } from './Screen';
 import { stopAllAudio } from './stopAudio';
 import { SetsPanel } from './SetsPanel';
 import { listSets, savePack } from './store';
 import { oursInSets } from '../live/sets';
+import { SharedPort } from '../live/screen';
 
 type Conn = 'off' | 'connecting' | 'live' | 'demo';
 
@@ -40,7 +42,7 @@ interface Ask { summary: string; warnings: string[]; notes: string[]; resolve: (
 
 export function App() {
   const [conn, setConn] = useState<Conn>('off');
-  const [tab, setTab] = useState<'appareil' | 'kits' | 'sampler' | 'synth' | 'bibliothèque'>('appareil');
+  const [tab, setTab] = useState<'appareil' | 'écran' | 'kits' | 'sampler' | 'synth' | 'bibliothèque'>('appareil');
   const [kitSlice, setKitSlice] = useState<{ name: string; x: Int16Array; nonce: number } | null>(null);
   const [synthIn, setSynthIn] = useState<{ name: string; x: Int16Array; nonce: number } | null>(null);
   const [synthFile, setSynthFile] = useState<{ file: File; nonce: number } | null>(null);
@@ -67,6 +69,9 @@ export function App() {
   const counter = useRef<ProgressTransport | null>(null);
   const opz = useRef<Opz | null>(null);
   const midi = useRef<WebMidiTransport | null>(null);
+  /** Le port MIDI partagé entre le service de fichiers et l'écran. */
+  const port = useRef<SharedPort | null>(null);
+  const demoClock = useRef<(() => number) | undefined>(undefined);
   const store = useMemo(() => new IdbBackupStore(), []);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -93,7 +98,9 @@ export function App() {
         midi.current = await WebMidiTransport.connect();
         transport = midi.current;
       }
-      counter.current = new ProgressTransport(transport);
+      demoClock.current = clock ? () => clock() * 1000 : undefined;
+      port.current = new SharedPort(transport); // pause et reprise à l’heure réelle, même en démo
+      counter.current = new ProgressTransport(port.current.files);
       opz.current = new Opz(counter.current, { log: addLog, backups: store, confirm: () => true, ...(clock ? { clock } : {}) });
       await refresh();
       setConn(demo ? 'demo' : 'live');
@@ -106,6 +113,8 @@ export function App() {
   };
 
   const stop = () => {
+    port.current?.detach();
+    port.current = null;
     midi.current?.close();
     midi.current = null;
     opz.current = null;
@@ -286,6 +295,7 @@ export function App() {
         <div className="wordmark">sample/z</div>
         <nav aria-label="Sections" className="tabs">
           <button type="button" className="tab" aria-current={tab === 'appareil' ? 'page' : undefined} onClick={() => setTab('appareil')}>appareil</button>
+          <button type="button" className="tab" aria-current={tab === 'écran' ? 'page' : undefined} onClick={() => setTab('écran')}>écran</button>
           <button type="button" className="tab" aria-current={tab === 'kits' ? 'page' : undefined} onClick={() => setTab('kits')}>kits</button>
           <button type="button" className="tab" aria-current={tab === 'synth' ? 'page' : undefined} onClick={() => setTab('synth')}>synth</button>
           <button type="button" className="tab" aria-current={tab === 'bibliothèque' ? 'page' : undefined} onClick={() => setTab('bibliothèque')}>bibliothèque</button>
@@ -328,6 +338,12 @@ export function App() {
           <Sampler
             onToKit={(name, x) => { setKitSlice({ name, x, nonce: Date.now() }); setTab('kits'); }}
             onToSynth={(name, x) => { setSynthIn({ name, x, nonce: Date.now() }); setTab('synth'); }} />
+        </div>
+      )}
+      {tab === 'écran' && (
+        <div className="layout">
+          <Screen active={tab === 'écran'} port={conn === 'live' || conn === 'demo' ? port.current : null} plugs={plugs}
+            demo={conn === 'demo'} clockMs={demoClock.current} />
         </div>
       )}
       {(

@@ -167,3 +167,14 @@ Nos sons cités par un set restent installés quand on les remplace : ils passen
 ## Kits sauvegardés
 
 Dans le kit builder, barre sous l’en-tête : **sauvegarder** (ou sauvegarder comme nouveau), **nouveau kit**, **mes kits** (ouvrir, renommer, supprimer). Chaque kit garde le son de chaque touche et ses réglages (gain, à l’envers, ×2), dans ce navigateur. L’app prévient avant d’abandonner des changements non sauvegardés.
+
+## Écran
+
+Onglet **écran** : ce que montrait l’app OP-Z de TE, par la même session (StateSync). Ferme l’app de TE avant : l’OP-Z ne parle qu’à une app à la fois.
+
+- **En haut** : connexion, projet et pattern en cours, tempo et lecture (horloge MIDI de l’OP-Z), « relire ».
+- **Pistes** : les 16, avec le son utilisé, les mutes et une lumière à chaque note jouée. « Suivre la piste de l’OP-Z » sélectionne la piste dont tu tournes les molettes.
+- **Séquence** : les 16 pas de la piste choisie (notes, vélocité, verrous de paramètres) avec la position de lecture ; la vue d’ensemble du pattern ; les 16 patterns du projet.
+- **Son** : les 18 réglages de la piste (P1, P2, filtre, enveloppe, LFO, envois FX, pan, niveau, portamento, style de note). Ils bougent avec les molettes et se modifient depuis l’écran : le changement part tout de suite vers l’OP-Z, dans le pattern en cours.
+
+Le projet est relu quand l’OP-Z signale une modification (le détail de ses messages n’est pas encore décodé), ou avec « relire ». L’écran se met en pause pendant un push, un backup ou une relecture des réglages, et reprend tout seul.
