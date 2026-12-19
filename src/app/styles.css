@@ -196,3 +196,11 @@ input[type=range] { accent-color: #000; }
 .pushbar-what { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 320px; }
 .pushbar-what strong { font-family: var(--cond); font-size: 22px; }
 .pushbar .progress { max-width: 520px; }
+
+.onset-controls { display: grid; grid-template-columns: minmax(200px, 1.4fr) minmax(200px, 1.2fr) minmax(150px, .8fr); gap: 12px 28px; align-items: start; }
+.onset-controls .field { display: flex; flex-direction: column; gap: 4px; }
+.onset-controls input[type=range] { width: 100%; }
+.onset-controls input[type=number] { width: 80px; min-height: 36px; border: 1px solid var(--ink); padding: 0 8px; font: inherit; }
+.onset-controls .count .row { justify-content: flex-start; gap: 8px; }
+.onset-controls > p { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 760px) { .onset-controls { grid-template-columns: 1fr; } }

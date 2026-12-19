@@ -3,7 +3,7 @@ import { droppedFiles } from '../library/drag';
 import { parseAif, toMono, writeAif } from '../core/aif';
 import { buildDrumKit } from '../core/kit';
 import { DRUM_MAX_FRAMES, DRUM_SLICES, SAMPLE_RATE, isDrum, markerToFrame, semitonesToPitch } from '../core/op1meta';
-import { autoMarkers, process, slicesFromMarkers, speedDouble, speedHalf, trimTail } from '../core/slice';
+import { DEFAULT_ONSETS, type OnsetSettings, autoMarkers, process, slicesFromMarkers, speedDouble, speedHalf, trimTail } from '../core/slice';
 import { SliceEditor } from './SliceEditor';
 import { trimSilence } from '../core/trim';
 import { decodeMono44k } from './audio';
@@ -63,6 +63,16 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
   const stemInput = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState<{ name: string; x: Int16Array; pad?: { index: number; gainDb: number; x2: boolean } } | null>(null);
   const slicePanel = useRef<HTMLElement>(null);
+  const [onsets, setOnsets] = useState<OnsetSettings>(() => {
+    try { return { ...DEFAULT_ONSETS, ...JSON.parse(localStorage.getItem('samplez-onsets') ?? '{}') }; } catch { return DEFAULT_ONSETS; }
+  });
+  useEffect(() => { localStorage.setItem('samplez-onsets', JSON.stringify(onsets)); }, [onsets]);
+  /** Nouveaux réglages : les repères se recalculent tout de suite sur le son en cours de découpe. */
+  const tune = (patch: Partial<OnsetSettings>) => {
+    const next = { ...onsets, ...patch };
+    setOnsets(next);
+    if (source) { setMarkers(autoMarkers(source.x, 'onsets', next)); setSelMarker(null); }
+  };
   const [markers, setMarkers] = useState<number[]>([]);
   const [selMarker, setSelMarker] = useState<number | null>(null);
   const longInput = useRef<HTMLInputElement>(null);
@@ -178,7 +188,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
 
   /** Un long son à découper : repères automatiques, appliqués tout de suite, puis ajustables à la main. */
   const loadSource = (label: string, x: Int16Array) => {
-    const m = autoMarkers(x, mode === 'onsets' ? 'onsets' : Number(mode));
+    const m = autoMarkers(x, mode === 'onsets' ? 'onsets' : Number(mode), onsets);
     setSource({ name: label, x });
     setMarkers(m);
     setSelMarker(null);
@@ -197,7 +207,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
   const slicePad = (index: number) => {
     const cell = cells[index];
     if (!cell) return;
-    const m = autoMarkers(cell.raw, mode === 'onsets' ? 'onsets' : Number(mode));
+    const m = autoMarkers(cell.raw, mode === 'onsets' ? 'onsets' : Number(mode), onsets);
     setSource({ name: cell.name, x: cell.raw, pad: { index, gainDb: cell.gainDb, x2: cell.x2 } });
     setMarkers(m);
     setSelMarker(null);
@@ -315,7 +325,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
             <div className="row wrap">
               <h2 id="slicer-title">découpe{source.pad ? ` de la touche ${source.pad.index + 1}` : ''} : {source.name}</h2>
               <div className="row wrap">
-                <button type="button" className="btn" onClick={() => { const m = autoMarkers(source.x, mode === 'onsets' ? 'onsets' : Number(mode)); setMarkers(m); setSelMarker(null); }}>repères auto</button>
+                <button type="button" className="btn" onClick={() => { const m = autoMarkers(source.x, mode === 'onsets' ? 'onsets' : Number(mode), onsets); setMarkers(m); setSelMarker(null); }}>repères auto</button>
                 <button type="button" className="btn dashed" disabled={!markers.length} onClick={() => { setMarkers([]); setSelMarker(null); }}>effacer les repères</button>
                 <button type="button" className="btn" disabled={selMarker === null} onClick={() => selMarker !== null && playMarker(selMarker)}>écouter la tranche {selMarker !== null ? selMarker + 1 : ''}</button>
                 <button type="button" className="btn primary" disabled={!markers.length}
@@ -326,6 +336,31 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
                   }}>appliquer aux touches</button>
                 <button type="button" className="btn" aria-label="Fermer l’éditeur de découpe" onClick={() => setSource(null)}>fermer</button>
               </div>
+            </div>
+            <div className="onset-controls" role="group" aria-label="Détection des attaques">
+              <label className="field">
+                <span className="row"><span>seuil</span><span className="label">{onsets.sensitivity < 35 ? 'attaques franches seulement' : onsets.sensitivity > 75 ? 'la moindre montée' : 'moyen'}</span></span>
+                <input type="range" min={0} max={100} step={1} value={onsets.sensitivity}
+                  aria-valuetext={`sensibilité ${onsets.sensitivity} sur 100`}
+                  onChange={(e) => tune({ sensitivity: Number(e.target.value) })} />
+                <span className="row label"><span>moins de repères</span><span>plus de repères</span></span>
+              </label>
+              <label className="field">
+                <span className="row"><span>écart minimum</span><span className="label">{onsets.minGapMs} ms</span></span>
+                <input type="range" min={10} max={500} step={5} value={onsets.minGapMs}
+                  onChange={(e) => tune({ minGapMs: Number(e.target.value) })} />
+                <span className="row label"><span>flam, roulement</span><span>coups espacés</span></span>
+              </label>
+              <label className="field count">
+                <span>nombre voulu</span>
+                <span className="row">
+                  <input type="number" min={1} max={24} placeholder="auto" value={onsets.count ?? ''}
+                    onChange={(e) => tune({ count: e.target.value === '' ? null : Math.min(24, Math.max(1, Number(e.target.value))) })} />
+                  {onsets.count !== null && <button type="button" className="btn small" onClick={() => tune({ count: null })}>auto</button>}
+                </span>
+                <span className="label">garde les attaques les plus fortes</span>
+              </label>
+              {mode !== 'onsets' && <p className="label">Ces réglages servent en mode « sur les attaques » ; « repères auto » coupe ici en {mode} parts égales.</p>}
             </div>
             {source.pad && <p>Les tranches remplacent la touche {source.pad.index + 1}, puis remplissent les touches libres qui suivent. Les autres touches ne bougent pas.</p>}
             <p className="label">Clic sur la forme d’onde : ajouter un repère · glisser : le déplacer · Suppr : le retirer · flèches : l’ajuster (Maj : au millième).</p>

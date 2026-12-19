@@ -100,3 +100,31 @@ describe('découpe manuelle', () => {
     expect(normalizeMarkers(Array.from({ length: 40 }, (_, i) => i * 2), 100).length).toBe(24);
   });
 });
+
+import { DEFAULT_ONSETS, onsetMarkers } from '../src/core/slice';
+
+describe('seuil des repères auto', () => {
+  // 8 coups : 4 forts, 4 faibles (ghost notes), 0,25 s d'écart.
+  const hits = () => {
+    const x = new Int16Array(44100 * 2);
+    for (let k = 0; k < 8; k++) {
+      const amp = k % 2 ? 1500 : 20000;
+      for (let i = 0; i < 4000; i++) x[k * 11025 + i] = Math.round(amp * Math.sin(i / 3) * Math.exp(-i / 600));
+    }
+    return x;
+  };
+  it('plus sensible = plus de repères', () => {
+    const low = onsetMarkers(hits(), { ...DEFAULT_ONSETS, sensitivity: 10 }).length;
+    const high = onsetMarkers(hits(), { ...DEFAULT_ONSETS, sensitivity: 95 }).length;
+    expect(low).toBe(4);
+    expect(high).toBe(8);
+  });
+  it('nombre voulu : exactement N, les plus fortes', () => {
+    const four = onsetMarkers(hits(), { ...DEFAULT_ONSETS, sensitivity: 95, count: 4 });
+    expect(four).toEqual([0, 22050, 44100, 66150].map((p) => Math.floor(p / 441) * 441));
+    expect(onsetMarkers(hits(), { ...DEFAULT_ONSETS, sensitivity: 10, count: 8 })).toHaveLength(8);
+  });
+  it('écart minimum : fusionne les attaques trop proches', () => {
+    expect(onsetMarkers(hits(), { sensitivity: 95, minGapMs: 300, count: null }).length).toBe(4);
+  });
+});

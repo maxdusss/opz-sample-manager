@@ -114,6 +114,10 @@ Onglet **bibliothèque**, ou bouton **navigateur** pour l’avoir à gauche du k
 
 Dans le kit builder, sélectionne une touche puis « découper cette touche » : les repères se posent sur ses attaques, ajustables à la main. « appliquer aux touches » met les tranches sur cette touche puis sur les touches libres qui suivent ; les autres touches ne bougent pas. Les tranches gardent le gain et le ×2 de la touche.
 
+### Réglages des repères auto
+
+Dans le panneau de découpe (mode « sur les attaques ») : **seuil** (vers la gauche : attaques franches seulement ; vers la droite : la moindre montée), **écart minimum** entre deux repères (10 à 500 ms) et **nombre voulu** (garde exactement les N attaques qui montent le plus fort). Les repères se recalculent en direct ; les réglages sont gardés pour la prochaine fois.
+
 ## Push to OP-Z
 
 Les envois, remplacements et suppressions ne s’écrivent plus tout de suite : ils s’ajoutent aux **modifications en attente** (slots hachurés, barre en bas de l’écran). « push to OP-Z » les applique d’un coup après confirmation : backup, chaque son envoyé et vérifié, carte des slots écrite une seule fois, relecture. Un son qui échoue reste en attente sans bloquer les autres ; si la relecture diffère, la carte des slots revient comme avant. Fermer l’onglet avec des modifications en attente demande confirmation.

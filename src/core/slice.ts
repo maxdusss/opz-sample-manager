@@ -25,16 +25,17 @@ export function detectOnsets(x: Int16Array, opts: SliceOptions = {}): number[] {
     env.push(peak);
   }
   const onsets: number[] = [];
+  const rise = new Map<number, number>();
   for (let w = 0; w < env.length; w++) {
     const prev = w > 0 ? Math.max(env[w - 1]!, 1) : 1;
     if (env[w]! >= floor && env[w]! / prev >= ratio) {
       const pos = w * WINDOW;
-      if (!onsets.length || pos - onsets.at(-1)! >= minGap) onsets.push(pos);
+      if (!onsets.length || pos - onsets.at(-1)! >= minGap) { onsets.push(pos); rise.set(pos, env[w]! - (w > 0 ? env[w - 1]! : 0)); }
     }
   }
   if (onsets.length > maxSlices) {
-    // Garde les attaques les plus fortes, dans l'ordre.
-    const strength = (p: number) => env[Math.floor(p / WINDOW)]!;
+    // Garde les attaques qui montent le plus fort, dans l'ordre.
+    const strength = (p: number) => rise.get(p)!;
     const keep = new Set([...onsets].sort((a, b) => strength(b) - strength(a)).slice(0, maxSlices));
     return onsets.filter((p) => keep.has(p));
   }
@@ -111,10 +112,40 @@ export function trimTail(x: Int16Array, thresholdDb = -50): Int16Array {
 }
 
 /** Repères de départ : sur les attaques, ou n parts égales. */
-export function autoMarkers(x: Int16Array, mode: 'onsets' | number): number[] {
-  if (mode === 'onsets') {
-    const on = detectOnsets(x);
-    return on.length ? on : [0];
+/** Réglages de la détection, tels qu'on les montre : sensibilité 0-100, écart minimum en ms, nombre voulu. */
+export interface OnsetSettings {
+  /** 0 : seulement les attaques franches ; 100 : la moindre montée. 56 = les anciens réglages fixes. */
+  sensitivity: number;
+  minGapMs: number;
+  /** Nombre exact de repères voulu (les attaques les plus fortes), ou null pour tout ce qui dépasse le seuil. */
+  count: number | null;
+}
+
+export const DEFAULT_ONSETS: OnsetSettings = { sensitivity: 56, minGapMs: 60, count: null };
+
+export function onsetOptions(s: Pick<OnsetSettings, 'sensitivity' | 'minGapMs'>): SliceOptions {
+  const t = Math.min(100, Math.max(0, s.sensitivity)) / 100;
+  return {
+    ratio: 5 * (1.12 / 5) ** t, // 5 → 1,12
+    floorDb: -16 - 36 * t, // −16 → −52 dBFS
+    minGap: Math.max(1, Math.round((s.minGapMs / 1000) * 44100)),
+  };
+}
+
+/** Repères sur les attaques selon les réglages. Avec un nombre voulu, on monte la sensibilité jusqu'à en trouver
+ *  assez, puis on garde les plus fortes. */
+export function onsetMarkers(x: Int16Array, s: OnsetSettings = DEFAULT_ONSETS): number[] {
+  const want = s.count === null ? null : Math.min(DRUM_SLICES, Math.max(1, Math.round(s.count)));
+  let on = detectOnsets(x, { ...onsetOptions(s), maxSlices: want ?? DRUM_SLICES });
+  if (want !== null && on.length < want) {
+    for (let sens = s.sensitivity + 5; sens <= 100 && on.length < want; sens += 5) {
+      on = detectOnsets(x, { ...onsetOptions({ ...s, sensitivity: sens }), maxSlices: want });
+    }
   }
+  return on.length ? on : [0];
+}
+
+export function autoMarkers(x: Int16Array, mode: 'onsets' | number, settings: OnsetSettings = DEFAULT_ONSETS): number[] {
+  if (mode === 'onsets') return onsetMarkers(x, settings);
   return Array.from({ length: mode }, (_, i) => Math.floor((i * x.length) / mode));
 }
