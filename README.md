@@ -41,9 +41,14 @@ Le bouton **démo** fait tout cela contre un OP-Z simulé, sans appareil.
 
 ## Règles de sécurité appliquées
 
-- Les samples perso (créés sur l'OP-Z ou importés par le disque) et les moteurs tiers (zoon) sont verrouillés :
-  jamais remplacés ni retirés.
-- On n'écrit que dans un slot vide ou dans un slot qu'on a nous-mêmes rempli (plugs 61400-61499).
+- Remplacer ou vider un slot, selon ce qu'il contient :
+  - son envoyé par l'app (plugs 61400-61499) : remplacé ou retiré, son fichier est effacé tout de suite ;
+  - son d'usine ou moteur TE : seul le slot change, le son reste installé sur l'OP-Z ;
+  - sample perso (créé sur l'OP-Z ou importé par le disque) : sur confirmation explicite, il perd son slot et
+    l'OP-Z efface son fichier au **prochain content mode** — « annuler » remet le slot jusque-là. Un sample ne peut
+    pas être relu par USB : garde une copie si tu y tiens ;
+  - moteur tiers (zoon) : verrouillé, il se gère depuis zoon.
+- Aucun autre sample perso ne perd jamais son slot (vérifié avant l'écriture et à la relecture).
 - Nos packs vont dans `samplepacks/opzk_<nom>.aif`, hors du nettoyage du content mode et du budget de 24 Mo.
 - Backup des réglages (IndexedDB) avant chaque écriture ; carte des slots restaurée si la relecture diffère.
 

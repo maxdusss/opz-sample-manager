@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   type Doc, FakeOpz, Opz, PLUGS, SLOTS, VirtualTransport, defaultFiles, dumps, loads, utf8,
 } from '../vendor/opz-core/index.ts';
-import { type Step, installSample, removeOurSample } from '../live/samples';
+import { type Step, clearSlot, installSample } from '../live/samples';
 import { WebMidiTransport } from '../live/webmidi';
 import { PART_SIZE, ProgressTransport, estimateSeconds } from '../live/progress';
 import { prepareDrum, prepareSynth } from './audio';
@@ -29,7 +29,7 @@ export function App() {
   const [sel, setSel] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
-  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string; undo?: string } | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [lastBackup, setLastBackup] = useState<string | null>(null);
@@ -121,9 +121,13 @@ export function App() {
       const total = Math.ceil(prepared.data.length / PART_SIZE);
       const notes = [...prepared.notes, `envoi estimé : environ ${estimateSeconds(prepared.data.length)} s (${(prepared.data.length / 1024).toFixed(0)} Ko)`];
       let sent = 0;
+      const warn = target?.kind === 'user'
+        ? [`⚠ remplace ton sample perso « ${target.name} » : l’OP-Z l’effacera au prochain content mode`]
+        : target && target.kind !== 'empty' ? [`remplace « ${target.name} »${target.kind === 'ours' ? '' : ' (il reste installé sur l’OP-Z)'}`] : [];
       const r = await installSample(opz.current, prepared.data, prepared.name, track, slot, {
-        replace: target?.kind === 'ours',
-        confirm: confirmWith(notes),
+        replace: !!target && target.kind !== 'empty',
+        replaceUserSample: target?.kind === 'user',
+        confirm: confirmWith([...warn, ...notes]),
         onStep: (s) => {
           setSteps((x) => [...x, s]);
           if (counter.current) {
@@ -158,14 +162,29 @@ export function App() {
     .map((s) => ({ track: t, slot: s.slot, label: s.kind === 'empty' ? 'vide' : `remplacer ${s.name}` }));
 
   const remove = async (s: SlotView) => {
-    if (!opz.current || busy || s.kind !== 'ours' || !s.plugId) return;
-    const ok = await confirmWith([])(`Retirer « ${s.name} » de ${TRACKS[track]!.label} ${s.slot} ? L’OP-Z efface aussi son fichier.`, []);
-    if (!ok) return;
-    setBusy('retrait');
+    if (!opz.current || busy || s.kind === 'empty' || s.locked) return;
+    setMessage(null);
+    setBusy('suppression');
     try {
-      const done = await removeOurSample(opz.current, s.plugId);
+      const r = await clearSlot(opz.current, track, s.slot, { confirm: (summary) => confirmWith([])(summary, []) });
       await refresh();
-      setMessage(done ? { kind: 'ok', text: `« ${s.name} » retiré.` } : { kind: 'error', text: 'Retrait refusé (voir le journal).' });
+      if (r.ok) {
+        const text = s.kind === 'user' ? `« ${s.name} » supprimé du slot. L’OP-Z effacera le fichier au prochain content mode : annule avant si tu changes d’avis.`
+          : s.kind === 'ours' ? `« ${s.name} » retiré et effacé.` : `Slot vidé. « ${s.name} » reste installé sur l’OP-Z.`;
+        setMessage({ kind: 'ok', text, undo: r.undoable ? r.backupId : undefined });
+      } else if (r.errors[0] !== 'annulé') setMessage({ kind: 'error', text: r.errors.join(' ') });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const undo = async (backupId: string) => {
+    if (!opz.current || busy) return;
+    setBusy('annulation');
+    try {
+      const ok = await opz.current.restore(backupId, { yes: true });
+      await refresh();
+      setMessage(ok ? { kind: 'ok', text: 'Annulé : le slot est revenu comme avant.' } : { kind: 'error', text: 'Annulation impossible (voir le journal).' });
     } finally {
       setBusy(null);
     }
@@ -273,15 +292,16 @@ export function App() {
                   <div className="label">{TRACKS[track]!.label} {current.slot} · {KIND_LABEL[current.kind]}{current.plugId ? ` · plug ${current.plugId}` : ''}</div>
                   <h2 id="detail-title">{current.name}</h2>
                   {current.samples && <p className="muted mono">{current.samples}</p>}
-                  {current.kind === 'user' && <p>Un de tes samples perso. L’outil ne le remplace jamais : il serait effacé de l’OP-Z.</p>}
+                  {current.kind === 'user' && <p>Un de tes samples perso. Le remplacer ou le supprimer vide son slot : l’OP-Z effacera le fichier au prochain content mode, et il ne peut pas être relu par USB. Garde une copie si tu y tiens.</p>}
                   {current.kind === 'custom' && <p>Un moteur tiers (zoon). Verrouillé : il se gère depuis zoon.</p>}
-                  {(current.kind === 'te' || current.kind === 'factory') && <p>Son d’usine. Pour l’instant, l’outil n’écrit que dans les slots vides ou dans ceux qu’il a lui-même remplis.</p>}
-                  {(current.kind === 'empty' || current.kind === 'ours') && (
+                  {(current.kind === 'te' || current.kind === 'factory') && <p>Son d’usine. Le remplacer ou vider le slot ne l’efface pas : il reste installé sur l’OP-Z.</p>}
+                  {!current.locked && (
                     <div
                       className={`drop ${dragOver === -1 ? 'over' : ''}`}
                       onDragOver={(e) => { e.preventDefault(); setDragOver(-1); }}
                       onDragLeave={() => setDragOver(null)}
                       onDrop={(e) => { e.preventDefault(); setDragOver(null); void send([...e.dataTransfer.files], current.slot); }}>
+                      {current.kind !== 'empty' && <p className="label">Remplacer « {current.name} » :</p>}
                       <p><strong>Glisse {isDrumTrack ? 'un ou plusieurs sons (un par touche, 24 au plus, 12 s en tout)' : `un son (${synthX2 ? '12' : '6'} s au plus)`}</strong>, ou un .aif OP-1 tout prêt.</p>
                       {!isDrumTrack && (
                         <label className="check"><input type="checkbox" checked={synthX2} onChange={(e) => setSynthX2(e.target.checked)} /> vitesse ×2 : jusqu’à 12 s, l’OP-Z le rejoue une octave plus bas, grain lo-fi</label>
@@ -293,7 +313,11 @@ export function App() {
                   )}
                 </div>
                 <div className="detail-side">
-                  {current.kind === 'ours' && <button type="button" className="btn dashed" disabled={!!busy} onClick={() => remove(current)}>retirer</button>}
+                  {!current.locked && current.kind !== 'empty' && (
+                    <button type="button" className="btn dashed" disabled={!!busy} onClick={() => remove(current)}>
+                      {current.kind === 'user' ? 'supprimer' : current.kind === 'ours' ? 'retirer' : 'vider le slot'}
+                    </button>
+                  )}
                   {progress && (
                     <div className="progress" aria-live="polite">
                       <div className="bar"><div style={{ width: `${Math.min(100, (progress.sent / progress.total) * 100)}%` }} /></div>
@@ -315,7 +339,12 @@ export function App() {
               </section>
             )}
 
-            {message && <p className={`msg ${message.kind}`} role="status">{message.text}</p>}
+            {message && (
+              <div className={`msg ${message.kind}`} role="status">
+                <span>{message.text}</span>
+                {message.undo && <button type="button" className="btn undo" disabled={!!busy} onClick={() => undo(message.undo!)}>annuler</button>}
+              </div>
+            )}
 
             <details className="log">
               <summary>journal ({log.length})</summary>

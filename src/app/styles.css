@@ -90,3 +90,5 @@ select { min-height: 44px; border: 1px solid var(--ink); background: var(--paper
 .slicer { display: flex; flex-direction: column; gap: 8px; }
 .slice-wave { width: 100%; height: 140px; display: block; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); cursor: crosshair; touch-action: none; }
 input[type=range] { accent-color: #000; }
+.msg { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.msg.ok .btn.undo { background: var(--paper); color: var(--ink); border-color: var(--paper); }

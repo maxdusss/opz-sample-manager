@@ -53,7 +53,7 @@ export function slotGrid(plugs: Doc, slots: Doc, track: number): SlotView[] {
     const name = plug?.samples ? base(plug.samples).replace(/^opzk_/, '') : plug?.engine ? base(plug.engine) : `#${e.id}`;
     return {
       track, slot, kind, name, plugId: Number(e.id), samples: plug?.samples, engine: plug?.engine,
-      writable: kind === 'ours', locked: kind === 'user' || kind === 'custom',
+      writable: kind !== 'custom', locked: kind === 'custom',
     };
   });
 }
