@@ -371,7 +371,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
                 </label>
               </div>
               <button type="button" className="btn primary" disabled={!filled || over12 || slot === null || busy}
-                onClick={() => onSend(build(), name, [`${filled} touches, ${secs(total)}`, ...(cells.some((x) => x?.x2) ? [`${cells.filter((x) => x?.x2).length} touche(s) en ×2, rejouées 12 demi-tons plus bas`] : [])], track, slot!)}>envoyer sur l’OP-Z</button>
+                onClick={() => onSend(build(), name, [`${filled} touches, ${secs(total)}`, ...(cells.some((x) => x?.x2) ? [`${cells.filter((x) => x?.x2).length} touche(s) en ×2, rejouées 12 demi-tons plus bas`] : [])], track, slot!)}>ajouter au push</button>
               {!options.length && <p className="label">Aucun slot libre sur {DRUM_TRACKS[track]}.</p>}
             </div>
           ) : <p className="label">Connecte l’OP-Z (onglet appareil) pour l’envoyer directement.</p>}

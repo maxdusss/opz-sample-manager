@@ -277,7 +277,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
               {b.samples.length > 0 && (
                 <div className="stack-sm" style={{ alignSelf: 'stretch' }}>
                   <h4>samples</h4>
-                  <p className="label">Renvoyé dans son slot d’origine par l’envoi habituel (confirmation et backup avant). Environ 1 minute par Mo.</p>
+                  <p className="label">Ajouté aux modifications en attente, dans son slot d’origine ; envoyé au prochain « push to OP-Z ». Environ 1 minute par Mo.</p>
                   <ul className="archives">
                     {b.samples.map((s) => (
                       <li key={s.path}>

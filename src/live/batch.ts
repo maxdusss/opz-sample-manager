@@ -1,0 +1,218 @@
+// Modifications en attente, envoyées d'un coup (« push to OP-Z »).
+//
+// Chaque son passe par les étapes prouvées sur l'OP-Z : envoi du pack, renvoi identique (l'OP-Z doit le sauter :
+// preuve qu'il l'a gardé), puis patch.json qui le déclare. La carte des slots n'est écrite qu'une fois, à la fin,
+// avec tout ce qui a réussi. Un son qui échoue ne bloque pas les autres : son slot reste comme avant.
+// Puis relecture ; si elle diffère, la carte des slots revient comme avant le push.
+
+import {
+  type Doc, type Opz, PATCH, SLOTS, assignedTracks, dumps, isOurSample, isUserSample, loads, orphanedUserSamples,
+  slotEntries, utf8,
+} from '../vendor/opz-core/index.ts';
+import {
+  type SamplePlan, TRACK_LABELS, buildSamplesPatch, packPath, planSampleInstall, verifySampleInstall,
+} from './samples';
+
+
+export type Change =
+  | { kind: 'put'; track: number; slot: number; data: Uint8Array; name: string; notes?: string[] }
+  | { kind: 'clear'; track: number; slot: number };
+
+export const changeKey = (c: { track: number; slot: number }) => `${c.track}:${c.slot}`;
+
+export interface PlannedChange {
+  change: Change;
+  /** Nom réellement utilisé (rendu unique si un autre son porte déjà ce nom). */
+  name?: string;
+  plan?: SamplePlan;
+  /** Ce que le slot contenait. */
+  before: { id: number; kind: 'ours' | 'user' | 'other' } | null;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface BatchPlan {
+  items: PlannedChange[];
+  slotMap: Doc;
+  /** Samples perso qui perdent leur slot exprès (remplacés ou supprimés). */
+  userLosses: number[];
+  /** Nos plugs qui ne seront plus dans aucun slot : retirés après le push (l'OP-Z efface leur fichier). */
+  oursToRemove: number[];
+}
+
+const clone = (d: Doc): Doc => JSON.parse(JSON.stringify(d));
+
+function ownerKind(plugs: Doc, id: number): 'ours' | 'user' | 'other' | 'locked' {
+  const p = (plugs.plugs ?? []).find((x: Doc) => x.id === id);
+  if (p && isOurSample(p)) return 'ours';
+  if (p && isUserSample(p)) return 'user';
+  if (p && Number(p.id) >= 60000 && !p.samples) return 'locked';
+  return 'other';
+}
+
+/** Un nom dont le pack ne sert à aucun autre slot que celui-ci (sinon on lui ajoute « -2 », « -3 »…). */
+function uniqueName(name: string, plugs: Doc, slots: Doc, track: number, slot: number, taken: Set<string>): string {
+  const ok = (n: string) => {
+    let path: string;
+    try { path = packPath(n); } catch { return true; } // le plan donnera l'erreur
+    if (taken.has(path)) return false;
+    const owner = (plugs.plugs ?? []).find((p: Doc) => p.samples === path);
+    if (!owner) return true;
+    const where = assignedTracks(slots, owner.id);
+    // Même nom, même slot, seul endroit où il joue : c'est une mise à jour voulue.
+    return where.length === 1 && where[0]![0] === track && where[0]![1] === slot;
+  };
+  if (ok(name)) return name;
+  for (let i = 2; i < 100; i++) {
+    const n = `${name.slice(0, 28)}-${i}`;
+    if (ok(n)) return n;
+  }
+  return name;
+}
+
+/** Planifie toutes les modifications ensemble, sans rien écrire. */
+export function planBatch(plugs: Doc, slots: Doc, changes: Change[]): BatchPlan {
+  let working = clone(slots);
+  const workingPlugs = clone(plugs);
+  const items: PlannedChange[] = [];
+  const userLosses = new Set<number>();
+  const candidates = new Set<number>();
+  const taken = new Set<string>();
+  const sorted = [...changes].sort((a, b) => a.track - b.track || a.slot - b.slot);
+
+  for (const change of sorted) {
+    const { track, slot } = change;
+    const entry = slotEntries(working, track).find((p: Doc) => p.slot === slot);
+    const kind = entry ? ownerKind(plugs, Number(entry.id)) : null;
+    const before = entry && kind !== 'locked' ? { id: Number(entry.id), kind: kind as 'ours' | 'user' | 'other' } : null;
+    const item: PlannedChange = { change, before, errors: [], warnings: [] };
+    items.push(item);
+    if (kind === 'locked') { item.errors.push(`${TRACK_LABELS[track]} ${slot} : moteur tiers (zoon), verrouillé`); continue; }
+
+    if (change.kind === 'clear') {
+      if (!entry) { item.warnings.push('déjà vide'); continue; }
+      const next = clone(working);
+      const tr = (next.tracks ?? []).find((t: Doc) => t.index === track);
+      tr.packs = tr.packs.filter((p: Doc) => p.slot !== slot);
+      working = next;
+    } else {
+      const name = uniqueName(change.name, workingPlugs, working, track, slot, taken);
+      item.name = name;
+      if (name !== change.name) item.warnings.push(`renommé « ${name} » : un autre son porte déjà ce nom`);
+      const r = planSampleInstall(workingPlugs, working, change.data, name, track, slot, { replace: true, replaceUserSample: true });
+      item.errors.push(...r.errors);
+      item.warnings.push(...r.warnings);
+      if (!r.plan || r.errors.length) continue;
+      item.plan = r.plan;
+      taken.add(r.plan.path);
+      working = r.plan.slotMap;
+      const list: Doc[] = workingPlugs.plugs ?? (workingPlugs.plugs = []);
+      const at = list.findIndex((p) => p.id === r.plan!.plug.id);
+      if (at >= 0) list[at] = r.plan.plug; else list.push(r.plan.plug);
+    }
+    if (before?.kind === 'user') userLosses.add(before.id);
+    if (before?.kind === 'ours' && before.id !== item.plan?.plug.id) candidates.add(before.id);
+  }
+
+  // Un sample perso ne perd son slot que s'il était dans un slot qu'on a explicitement changé.
+  for (const p of orphanedUserSamples(plugs, slots, working)) {
+    if (!userLosses.has(p.id)) items.push({ change: { kind: 'clear', track: -1, slot: -1 }, before: null, errors: [`le sample perso ${p.id} perdrait son slot`], warnings: [] });
+  }
+  const oursToRemove = [...candidates].filter((id) => !assignedTracks(working, id).length);
+  return { items, slotMap: working, userLosses: [...userLosses].filter((id) => !assignedTracks(working, id).length), oursToRemove };
+}
+
+export type BatchStep =
+  | { phase: 'backup' }
+  | { phase: 'send'; index: number; total: number; name: string; bytes: number }
+  | { phase: 'slots' }
+  | { phase: 'verify' }
+  | { phase: 'cleanup' }
+  | { phase: 'done' };
+
+export interface BatchResult {
+  ok: boolean;
+  backupId?: string;
+  applied: string[];
+  failed: Array<{ key: string; error: string }>;
+  errors: string[];
+  restored: boolean;
+}
+
+/**
+ * Applique les modifications. `confirm` reçoit le plan (rien n'est écrit avant son accord).
+ * `onStep` suit la progression.
+ */
+export async function pushBatch(
+  opz: Opz, changes: Change[],
+  opts: {
+    confirm?: (plan: BatchPlan) => boolean | Promise<boolean>;
+    onStep?: (s: BatchStep) => void;
+  } = {},
+): Promise<BatchResult> {
+  const step = opts.onStep ?? (() => {});
+  const res: BatchResult = { ok: false, applied: [], failed: [], errors: [], restored: false };
+  step({ phase: 'backup' });
+  const b = await opz.backup('push');
+  res.backupId = b.id;
+  const plan = planBatch(b.plugs, b.slots, changes);
+
+  const blocking = plan.items.filter((i) => i.change.track < 0);
+  if (blocking.length) { res.errors.push(...blocking.flatMap((i) => i.errors)); return res; }
+  for (const i of plan.items) if (i.errors.length) res.failed.push({ key: changeKey(i.change), error: i.errors.join(' ; ') });
+  const ready = plan.items.filter((i) => !i.errors.length);
+  if (!ready.length) { res.errors.push('rien à envoyer'); return res; }
+  if (opts.confirm && !(await opts.confirm(plan))) { res.errors.push('annulé'); return res; }
+
+  // 1. Les sons, un par un (étapes prouvées), sans toucher aux slots.
+  const puts = ready.filter((i) => i.plan);
+  const landed = new Set<PlannedChange>();
+  for (const [n, item] of puts.entries()) {
+    const p = item.plan!;
+    const data = (item.change as Extract<Change, { kind: 'put' }>).data;
+    step({ phase: 'send', index: n + 1, total: puts.length, name: item.name!, bytes: data.length });
+    try {
+      await opz.push([[p.path, data]]);
+      const probe = await opz.push([[p.path, data]]);
+      if (!probe.skipped.includes(p.path)) throw new Error('l’OP-Z ne l’a pas gardé (il l’a redemandé)');
+      await opz.push([[PATCH, buildSamplesPatch(p)]]);
+      landed.add(item);
+    } catch (e) {
+      res.failed.push({ key: changeKey(item.change), error: (e as Error).message });
+    }
+  }
+
+  // 2. La carte des slots, une fois : la carte de départ + ce qui a réussi.
+  const kept = ready.filter((i) => i.change.kind === 'clear' || landed.has(i));
+  const keptPlan = planBatch(b.plugs, b.slots, kept.map((i) => (i.change.kind === 'put' ? { ...i.change, name: i.name! } : i.change)));
+  step({ phase: 'slots' });
+  await opz.push([[SLOTS, utf8(dumps(keptPlan.slotMap, { separators: [',', ':'] }))]]);
+
+  // 3. Relecture.
+  step({ phase: 'verify' });
+  const [p2, s2] = (await opz.readSettings()).map((x) => loads(x));
+  const problems: string[] = [];
+  for (const item of keptPlan.items) {
+    if (item.plan) problems.push(...verifySampleInstall(p2, s2, item.plan, b.slots).filter((x) => !/sample perso/.test(x)));
+    else if (item.change.kind === 'clear' && slotEntries(s2, item.change.track).some((p: Doc) => p.slot === item.change.slot)) {
+      problems.push(`${TRACK_LABELS[item.change.track]} ${item.change.slot} est encore occupé`);
+    }
+  }
+  for (const p of orphanedUserSamples(b.plugs, b.slots, s2)) if (!keptPlan.userLosses.includes(p.id)) problems.push(`le sample perso ${p.id} n’est plus dans un slot`);
+  if (problems.length) {
+    await opz.restore(b.id, { yes: true });
+    res.restored = true;
+    res.errors.push(...problems, 'relecture différente : la carte des slots est revenue comme avant le push');
+    return res;
+  }
+
+  // 4. Nos anciens sons qui ne jouent plus nulle part : retirés (leur fichier est effacé).
+  step({ phase: 'cleanup' });
+  for (const id of keptPlan.oursToRemove) {
+    try { await opz.remove(id, true, { yes: true }); } catch (e) { res.errors.push(`plug ${id} non retiré : ${(e as Error).message}`); }
+  }
+  res.applied = kept.map((i) => changeKey(i.change));
+  res.ok = res.failed.length === 0 && res.errors.length === 0;
+  step({ phase: 'done' });
+  return res;
+}

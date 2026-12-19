@@ -184,3 +184,15 @@ input[type=range] { accent-color: #000; }
 .library.side .lib-actions { flex-wrap: nowrap; }
 .library.side .lib-search { gap: 6px; }
 .library.side .chip { min-height: 30px; padding: 0 8px; font-size: 13px; }
+
+/* -- modifications en attente ---------------------------------------------------------------------------------- */
+.card.pending { border-style: dashed; border-width: 2px; background: repeating-linear-gradient(135deg, var(--paper) 0 6px, #ececec 6px 7px); color: var(--ink); }
+.card .was { font-size: 11px; color: var(--quiet); text-decoration: line-through; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw.pending { border: 2px dashed var(--ink); background: repeating-linear-gradient(135deg, var(--paper) 0 3px, #ccc 3px 4px); }
+.pending-box { border: 2px dashed var(--ink); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.pending-box p { margin: 0; }
+.pushbar { position: sticky; bottom: 0; z-index: 20; margin: 32px -40px -48px; padding: 14px 40px; background: var(--paper); border-top: 2px solid var(--ink); }
+.pushbar-in { display: flex; justify-content: space-between; align-items: center; gap: 16px 24px; flex-wrap: wrap; max-width: 1440px; margin: 0 auto; }
+.pushbar-what { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 320px; }
+.pushbar-what strong { font-family: var(--cond); font-size: 22px; }
+.pushbar .progress { max-width: 520px; }

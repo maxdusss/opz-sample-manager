@@ -3,7 +3,7 @@ import { droppedFiles } from '../library/drag';
 import {
   type Doc, FakeOpz, Opz, PLUGS, SLOTS, VirtualTransport, defaultFiles, dumps, loads, utf8,
 } from '../vendor/opz-core/index.ts';
-import { type Step, clearSlot, installSample } from '../live/samples';
+import { type BatchStep, type Change, changeKey, planBatch, pushBatch } from '../live/batch';
 import { WebMidiTransport } from '../live/webmidi';
 import { PART_SIZE, ProgressTransport, estimateSeconds } from '../live/progress';
 import { prepareDrum, prepareSynth } from './audio';
@@ -15,10 +15,12 @@ import { Library } from './Library';
 
 type Conn = 'off' | 'connecting' | 'live' | 'demo';
 
-const STEP_LABEL: Record<Step, string> = {
-  backup: 'backup des réglages', pack: 'envoi du fichier', probe: 'preuve : l’OP-Z garde le fichier',
-  assign: 'assignation du slot', verify: 'relecture et vérification', done: 'terminé',
-};
+const stepText = (s: BatchStep) => s.phase === 'backup' ? 'backup des réglages'
+  : s.phase === 'send' ? `envoi ${s.index} / ${s.total} : ${s.name}`
+    : s.phase === 'slots' ? 'écriture de la carte des slots' : s.phase === 'verify' ? 'relecture et vérification'
+      : s.phase === 'cleanup' ? 'nettoyage' : 'terminé';
+
+interface Pending { change: Change; label: string; warnings: string[] }
 
 interface Ask { summary: string; warnings: string[]; notes: string[]; resolve: (ok: boolean) => void }
 
@@ -35,7 +37,8 @@ export function App() {
   const [track, setTrack] = useState(0);
   const [sel, setSel] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
-  const [steps, setSteps] = useState<Step[]>([]);
+  const [pending, setPending] = useState<Map<string, Pending>>(new Map());
+  const [pushStep, setPushStep] = useState<BatchStep | null>(null);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string; undo?: string } | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -114,88 +117,108 @@ export function App() {
     }
   };
 
+  // -- modifications en attente : rien n'est écrit avant « push to OP-Z » ----------------------------------------
+
+  const stage = (change: Change, label: string) => {
+    if (!plugs || !slots) return false;
+    const key = changeKey(change);
+    const others = [...pending.values()].filter((p) => changeKey(p.change) !== key).map((p) => p.change);
+    const item = planBatch(plugs, slots, [...others, change]).items.find((i) => changeKey(i.change) === key);
+    if (item?.errors.length) { setMessage({ kind: 'error', text: `${label} : ${item.errors.join(' ; ')}` }); return false; }
+    setPending((m) => new Map(m).set(key, { change, label, warnings: item?.warnings ?? [] }));
+    return true;
+  };
+
   const sendPrepared = async (prepared: { data: Uint8Array; name: string; notes: string[] }, track: number, slot: number) => {
-    if (!opz.current || busy || !plugs || !slots) return;
+    if (!plugs || !slots) return;
     const target = slotGrid(plugs, slots, track).find((s) => s.slot === slot);
     if (target?.locked) { setMessage({ kind: 'error', text: `Ce slot est verrouillé (${KIND_LABEL[target.kind]}).` }); return; }
     setTab('appareil');
     setTrack(track);
     setSel(slot);
-    setMessage(null);
-    setSteps([]);
-    setBusy('envoi');
-    try {
-      const total = Math.ceil(prepared.data.length / PART_SIZE);
-      const notes = [...prepared.notes, `envoi estimé : environ ${estimateSeconds(prepared.data.length)} s (${(prepared.data.length / 1024).toFixed(0)} Ko)`];
-      let sent = 0;
-      const warn = target?.kind === 'user'
-        ? [`⚠ remplace ton sample perso « ${target.name} » : l’OP-Z l’effacera au prochain content mode`]
-        : target && target.kind !== 'empty' ? [`remplace « ${target.name} »${target.kind === 'ours' ? '' : ' (il reste installé sur l’OP-Z)'}`] : [];
-      const r = await installSample(opz.current, prepared.data, prepared.name, track, slot, {
-        replace: !!target && target.kind !== 'empty',
-        replaceUserSample: target?.kind === 'user',
-        confirm: confirmWith([...warn, ...notes]),
-        onStep: (s) => {
-          setSteps((x) => [...x, s]);
-          if (counter.current) {
-            if (s === 'pack') {
-              const started = performance.now();
-              sent = 0;
-              setProgress({ sent: 0, total, started });
-              counter.current.onPart = () => { sent += 1; if (sent % 10 === 0 || sent >= total) setProgress({ sent, total, started }); };
-            } else {
-              counter.current.onPart = null;
-              setProgress(null);
-            }
-          }
-        },
-      });
-      if (counter.current) counter.current.onPart = null;
-      setProgress(null);
-      if (r.backupId) setLastBackup(new Date().toISOString());
-      await refresh();
-      setMessage(r.ok
-        ? { kind: 'ok', text: `« ${prepared.name} » joue maintenant sur ${TRACKS[track]!.label} ${slot}. Aucun redémarrage nécessaire.` }
-        : { kind: 'error', text: r.errors.join(' ') });
-    } catch (e) {
-      setMessage({ kind: 'error', text: (e as Error).message });
-    } finally {
-      setBusy(null);
+    if (stage({ kind: 'put', track, slot, data: prepared.data, name: prepared.name, notes: prepared.notes }, `« ${prepared.name} »`)) {
+      setMessage({ kind: 'ok', text: `« ${prepared.name} » → ${TRACKS[track]!.label} ${slot} : en attente. Rien n’est écrit avant « push to OP-Z ».` });
     }
   };
 
   const kitTargets = (t: number): KitTarget[] => (plugs && slots ? slotGrid(plugs, slots, t) : [])
-    .filter((s) => s.kind === 'empty' || s.kind === 'ours')
+    .filter((s) => s.kind !== 'custom')
     .map((s) => ({ track: t, slot: s.slot, label: s.kind === 'empty' ? 'vide' : `remplacer ${s.name}` }));
 
-  const remove = async (s: SlotView) => {
-    if (!opz.current || busy || s.kind === 'empty' || s.locked) return;
+  const remove = (s: SlotView) => {
+    if (s.kind === 'empty' || s.locked) return;
+    if (stage({ kind: 'clear', track, slot: s.slot }, `${TRACKS[track]!.label} ${s.slot}`)) setMessage(null);
+  };
+
+  const unstage = (key: string) => setPending((m) => { const n = new Map(m); n.delete(key); return n; });
+
+  const push = async () => {
+    if (!opz.current || busy || !pending.size) return;
     setMessage(null);
-    setBusy('suppression');
+    setBusy('push');
+    const changes = [...pending.values()].map((p) => p.change);
+    const totalParts = changes.reduce((n, c) => n + (c.kind === 'put' ? Math.ceil(c.data.length / PART_SIZE) : 0), 0);
+    const started = performance.now();
+    let sent = 0;
     try {
-      const r = await clearSlot(opz.current, track, s.slot, { confirm: (summary) => confirmWith([])(summary, []) });
+      const r = await pushBatch(opz.current, changes, {
+        confirm: (plan) => {
+          const puts = plan.items.filter((i) => i.plan);
+          const clears = plan.items.filter((i) => i.change.kind === 'clear' && !i.errors.length && i.before);
+          const bytes = puts.reduce((n, i) => n + (i.change as Extract<Change, { kind: 'put' }>).data.length, 0);
+          const lines = [
+            ...puts.map((i) => `${TRACKS[i.change.track]!.label} ${i.change.slot} ← ${i.name}${i.before ? ' (remplace)' : ''}`),
+            ...clears.map((i) => `${TRACKS[i.change.track]!.label} ${i.change.slot} : vidé`),
+            ...(bytes ? [`envoi estimé : environ ${estimateSeconds(bytes)} s (${Math.round(bytes / 1024)} Ko)`] : []),
+          ];
+          const warn = [
+            ...plan.items.filter((i) => i.errors.length && i.change.track >= 0).map((i) => `ignoré, ${TRACKS[i.change.track]!.label} ${i.change.slot} : ${i.errors.join(' ; ')}`),
+            ...plan.userLosses.map((id) => `⚠ le sample perso ${id} perd son slot : l’OP-Z l’effacera au prochain content mode`),
+            ...plan.items.flatMap((i) => i.warnings.filter((w) => /renommé/.test(w)).map((w) => `${TRACKS[i.change.track]!.label} ${i.change.slot} : ${w}`)),
+          ];
+          return confirmWith(lines)(`Push vers l’OP-Z : ${puts.length + clears.length} modification${puts.length + clears.length > 1 ? 's' : ''}`, warn);
+        },
+        onStep: (st) => {
+          setPushStep(st);
+          if (!counter.current) return;
+          if (st.phase === 'send') {
+            if (sent === 0) setProgress({ sent: 0, total: Math.max(1, totalParts), started });
+            counter.current.onPart = () => { sent += 1; if (sent % 10 === 0) setProgress({ sent, total: Math.max(1, totalParts), started }); };
+          } else if (st.phase !== 'backup') {
+            counter.current.onPart = null;
+          }
+        },
+      });
+      if (r.backupId) setLastBackup(new Date().toISOString());
+      setPending((m) => {
+        const n = new Map(m);
+        for (const k of r.applied) n.delete(k);
+        return n;
+      });
       await refresh();
-      if (r.ok) {
-        const text = s.kind === 'user' ? `« ${s.name} » supprimé du slot. L’OP-Z effacera le fichier au prochain content mode : annule avant si tu changes d’avis.`
-          : s.kind === 'ours' ? `« ${s.name} » retiré et effacé.` : `Slot vidé. « ${s.name} » reste installé sur l’OP-Z.`;
-        setMessage({ kind: 'ok', text, undo: r.undoable ? r.backupId : undefined });
-      } else if (r.errors[0] !== 'annulé') setMessage({ kind: 'error', text: r.errors.join(' ') });
+      if (r.errors[0] === 'annulé') return;
+      const failed = r.failed.map((f) => { const [t, sl] = f.key.split(':').map(Number); return `${TRACKS[t!]!.label} ${sl} : ${f.error}`; });
+      if (r.ok) setMessage({ kind: 'ok', text: `Push terminé : ${r.applied.length} modification${r.applied.length > 1 ? 's' : ''} sur l’OP-Z, vérifiée${r.applied.length > 1 ? 's' : ''}. Aucun redémarrage nécessaire.` });
+      else setMessage({ kind: 'error', text: [r.applied.length ? `${r.applied.length} appliquée${r.applied.length > 1 ? 's' : ''}.` : '', ...failed.map((f) => `Restée en attente — ${f}.`), ...r.errors].filter(Boolean).join(' ') });
+    } catch (e) {
+      setMessage({ kind: 'error', text: `push interrompu : ${(e as Error).message}. Rien n’a changé dans les slots si l’erreur est arrivée avant leur écriture ; « relire » pour voir l’état.` });
+      await refresh().catch(() => {});
     } finally {
+      if (counter.current) counter.current.onPart = null;
+      setProgress(null);
+      setPushStep(null);
       setBusy(null);
     }
   };
 
-  const undo = async (backupId: string) => {
-    if (!opz.current || busy) return;
-    setBusy('annulation');
-    try {
-      const ok = await opz.current.restore(backupId, { yes: true });
-      await refresh();
-      setMessage(ok ? { kind: 'ok', text: 'Annulé : le slot est revenu comme avant.' } : { kind: 'error', text: 'Annulation impossible (voir le journal).' });
-    } finally {
-      setBusy(null);
-    }
-  };
+  useEffect(() => {
+    if (!pending.size) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [pending.size]);
+
+  const pendingAt = (t: number, sl: number) => pending.get(`${t}:${sl}`);
 
   const c = plugs ? counts(plugs) : null;
 
@@ -281,26 +304,32 @@ export function App() {
               </div>
 
               <div className="grid">
-                {grid.map((s) => (
+                {grid.map((s) => { const pend = pendingAt(track, s.slot); return (
                   <button key={s.slot} type="button"
-                    className={`card k-${s.kind} ${s.slot === sel ? 'sel' : ''} ${dragOver === s.slot ? 'over' : ''}`}
-                    aria-label={`slot ${s.slot}, ${KIND_LABEL[s.kind]}, ${s.name}`}
+                    className={`card k-${s.kind} ${s.slot === sel ? 'sel' : ''} ${dragOver === s.slot ? 'over' : ''} ${pend ? 'pending' : ''}`}
+                    aria-label={`slot ${s.slot}, ${KIND_LABEL[s.kind]}, ${s.name}${pend ? `, en attente : ${pend.change.kind === 'put' ? pend.change.name : 'vider'}` : ''}`}
                     onClick={() => setSel(s.slot)}
                     onDragOver={(e) => { if (!s.locked) { e.preventDefault(); setDragOver(s.slot); } }}
                     onDragLeave={() => setDragOver(null)}
                     onDrop={async (e) => { e.preventDefault(); setDragOver(null); void send(await droppedFiles(e.dataTransfer), s.slot); }}>
                     <span className="card-top"><span>{s.slot}</span>{s.locked && <Lock />}</span>
                     <span className="card-bottom">
-                      <span className="kind">{KIND_LABEL[s.kind]}</span>
-                      <span className="name" title={s.name}>{s.name}</span>
+                      {pend ? <>
+                        <span className="kind">en attente</span>
+                        <span className="name" title={pend.change.kind === 'put' ? pend.change.name : 'vider'}>{pend.change.kind === 'put' ? `← ${pend.change.name}` : 'à vider'}</span>
+                        <span className="was" title={s.name}>{s.kind === 'empty' ? 'vide' : s.name}</span>
+                      </> : <>
+                        <span className="kind">{KIND_LABEL[s.kind]}</span>
+                        <span className="name" title={s.name}>{s.name}</span>
+                      </>}
                     </span>
                   </button>
-                ))}
+                ); })}
               </div>
               <div className="legend">
                 <span><i className="sw k-user" />perso</span><span><i className="sw k-ours" />envoyé ici</span>
                 <span><i className="sw k-te" />usine / moteur TE</span><span><i className="sw k-custom" />moteur tiers, verrouillé</span>
-                <span><i className="sw k-empty" />vide</span>
+                <span><i className="sw k-empty" />vide</span><span><i className="sw pending" />en attente du push</span>
               </div>
             </section>
 
@@ -310,6 +339,13 @@ export function App() {
                   <div className="label">{TRACKS[track]!.label} {current.slot} · {KIND_LABEL[current.kind]}{current.plugId ? ` · plug ${current.plugId}` : ''}</div>
                   <h2 id="detail-title">{current.name}</h2>
                   {current.samples && <p className="muted mono">{current.samples}</p>}
+                  {pendingAt(track, current.slot) && (() => { const pd = pendingAt(track, current.slot)!; return (
+                    <div className="pending-box">
+                      <p><strong>En attente :</strong> {pd.change.kind === 'put' ? `« ${pd.change.name} » remplacera ce slot` : 'ce slot sera vidé'} au prochain push.</p>
+                      {pd.warnings.filter((w) => !/^mise à jour/.test(w)).map((w) => <p key={w} className="label">{w}</p>)}
+                      <button type="button" className="btn small" disabled={!!busy} onClick={() => unstage(changeKey(pd.change))}>retirer de la liste</button>
+                    </div>
+                  ); })()}
                   {current.kind === 'user' && <p>Un de tes samples perso. Le remplacer ou le supprimer vide son slot : l’OP-Z effacera le fichier au prochain content mode, et il ne peut pas être relu par USB. Garde une copie si tu y tiens.</p>}
                   {current.kind === 'custom' && <p>Un moteur tiers (zoon). Verrouillé : il se gère depuis zoon.</p>}
                   {(current.kind === 'te' || current.kind === 'factory') && <p>Son d’usine. Le remplacer ou vider le slot ne l’efface pas : il reste installé sur l’OP-Z.</p>}
@@ -332,26 +368,9 @@ export function App() {
                 </div>
                 <div className="detail-side">
                   {!current.locked && current.kind !== 'empty' && (
-                    <button type="button" className="btn dashed" disabled={!!busy} onClick={() => remove(current)}>
+                    <button type="button" className="btn dashed" disabled={!!busy || pendingAt(track, current.slot)?.change.kind === 'clear'} onClick={() => remove(current)}>
                       {current.kind === 'user' ? 'supprimer' : current.kind === 'ours' ? 'retirer' : 'vider le slot'}
                     </button>
-                  )}
-                  {progress && (
-                    <div className="progress" aria-live="polite">
-                      <div className="bar"><div style={{ width: `${Math.min(100, (progress.sent / progress.total) * 100)}%` }} /></div>
-                      <div className="label row">
-                        <span>{Math.min(100, Math.round((progress.sent / progress.total) * 100))} %</span>
-                        <span>{eta(progress)}</span>
-                      </div>
-                      <p className="hint">L’OP-Z affiche des lignes bleues pendant l’envoi. Ne le débranche pas et ne ferme pas cet onglet.</p>
-                    </div>
-                  )}
-                  {(busy || steps.length > 0) && (
-                    <ol className="steps" aria-live="polite">
-                      {(['backup', 'pack', 'probe', 'assign', 'verify'] as Step[]).map((st) => (
-                        <li key={st} className={steps.includes(st) ? (steps.at(-1) === st && busy ? 'now' : 'done') : ''}>{STEP_LABEL[st]}</li>
-                      ))}
-                    </ol>
                   )}
                 </div>
               </section>
@@ -360,7 +379,6 @@ export function App() {
             {message && (
               <div className={`msg ${message.kind}`} role="status">
                 <span>{message.text}</span>
-                {message.undo && <button type="button" className="btn undo" disabled={!!busy} onClick={() => undo(message.undo!)}>annuler</button>}
               </div>
             )}
 
@@ -373,6 +391,33 @@ export function App() {
       )}
       </div>
       </div>
+
+      {(pending.size > 0 || pushStep) && (
+        <div className="pushbar" role="region" aria-label="Modifications en attente">
+          <div className="pushbar-in">
+            <div className="pushbar-what">
+              <strong>{pending.size} modification{pending.size > 1 ? 's' : ''} en attente</strong>
+              <span className="label">
+                {pushStep ? stepText(pushStep) : (() => {
+                  const bytes = [...pending.values()].reduce((n, p) => n + (p.change.kind === 'put' ? p.change.data.length : 0), 0);
+                  return `${[...pending.values()].map((p) => `${TRACKS[p.change.track]!.label} ${p.change.slot}`).join(', ')}${bytes ? ` · envoi d’environ ${estimateSeconds(bytes)} s` : ''}`;
+                })()}
+              </span>
+              {progress && (
+                <div className="progress" aria-live="polite">
+                  <div className="bar"><div style={{ width: `${Math.min(100, (progress.sent / progress.total) * 100)}%` }} /></div>
+                  <div className="label row"><span>{Math.min(100, Math.round((progress.sent / progress.total) * 100))} %</span><span>{eta(progress)}</span></div>
+                </div>
+              )}
+              {busy === 'push' && <span className="label">L’OP-Z affiche des lignes bleues pendant l’envoi. Ne le débranche pas et ne ferme pas cet onglet.</span>}
+            </div>
+            <div className="row">
+              <button type="button" className="btn dashed" disabled={!!busy} onClick={() => setPending(new Map())}>tout annuler</button>
+              <button type="button" className="btn primary" disabled={!!busy || !plugs} onClick={push}>push to OP-Z</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showBackup && (
         <BackupPanel opz={plugs ? opz.current : null} busy={!!busy} setBusy={setBusy} onClose={() => setShowBackup(false)}
