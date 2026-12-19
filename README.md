@@ -114,6 +114,8 @@ Onglet **bibliothèque**, ou bouton **navigateur** pour l’avoir à gauche du k
 
 Dans le kit builder, sélectionne une touche puis « découper cette touche » : les repères se posent sur ses attaques, ajustables à la main. « appliquer aux touches » met les tranches sur cette touche puis sur les touches libres qui suivent ; les autres touches ne bougent pas. Les tranches gardent le gain et le ×2 de la touche.
 
+Pendant la découpe, les touches **1 à 9 et 0** jouent les tranches 1 à 10, puis **Q à P** les tranches 11 à 20 et **A à F** les tranches 21 à 24 (par position sur le clavier, même en AZERTY). Chaque repère montre sa touche à partir de la 10e.
+
 ### Réglages des repères auto
 
 Dans le panneau de découpe (mode « sur les attaques ») : **seuil** (vers la gauche : attaques franches seulement ; vers la droite : la moindre montée), **écart minimum** entre deux repères (10 à 500 ms) et **nombre voulu** (garde exactement les N attaques qui montent le plus fort). Les repères se recalculent en direct ; les réglages sont gardés pour la prochaine fois.

@@ -20,6 +20,11 @@ const FLAG_H = 16;
 const MOVE_PX = 4; // en deçà, c'est un clic, pas un glissement
 const MAX_ZOOM = 1024; // assez pour voir chaque échantillon
 
+/** Touches qui jouent les tranches, par position sur le clavier (même en AZERTY) : 1…0, puis Q…P, puis A…F (24). */
+export const SLICE_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0',
+  'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'KeyA', 'KeyS', 'KeyD', 'KeyF'];
+export const sliceKeyLabel = (i: number) => (i < 10 ? String((i + 1) % 10) : SLICE_KEYS[i]!.slice(3));
+
 const secs = (frames: number) => `${(frames / SAMPLE_RATE).toFixed(3).replace('.', ',')} s`;
 
 /**
@@ -118,9 +123,11 @@ export function SliceEditor({ samples, markers, onChange, selected, onSelect, on
       const on = i === selected;
       g.fillStyle = '#000';
       g.fillRect(Math.round(x) - (on ? dpr : 0), 0, on ? 3 * dpr : dpr, h);
-      g.fillRect(Math.round(x), 0, 16 * dpr, 14 * dpr);
+      // le numéro de la tranche, et sa touche quand ce n'est plus son chiffre (10 = 0, 11 = Q…)
+      const tag = i < 9 ? String(i + 1) : `${i + 1}·${sliceKeyLabel(i)}`;
+      g.fillRect(Math.round(x), 0, (i < 9 ? 16 : 34) * dpr, 14 * dpr);
       g.fillStyle = '#fff';
-      g.fillText(String(i + 1), Math.round(x) + 3 * dpr, 11 * dpr);
+      g.fillText(tag, Math.round(x) + 3 * dpr, 11 * dpr);
     });
   }, [samples, markers, selected, zoom, scroll, start, visible, size, len, peakAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -168,6 +175,26 @@ export function SliceEditor({ samples, markers, onChange, selected, onSelect, on
     const ns = Math.max(0, Math.min(len - visible, m - visible / 2));
     setScroll(len - visible > 0 ? ns / (len - visible) : 0);
   };
+
+  // Les touches 1, 2, 3… jouent les tranches tant que l'éditeur est visible (pas quand on tape dans un champ).
+  const latest = useRef({ markers, onPick, onSelect });
+  latest.current = { markers, onPick, onSelect };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const { markers: list, onPick: pick, onSelect: select } = latest.current;
+      if (!pick || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (!canvas.current || !canvas.current.getClientRects().length) return; // onglet caché
+      const i = SLICE_KEYS.indexOf(e.code);
+      if (i < 0 || i >= list.length) return;
+      e.preventDefault();
+      select?.(i);
+      pick(i, list);
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
 
   const editor = (
     <canvas ref={canvas} className="slice-wave" tabIndex={0} role="application"
@@ -254,6 +281,7 @@ export function SliceEditor({ samples, markers, onChange, selected, onSelect, on
       {selected !== null && markers[selected] !== undefined ? `repère ${selected + 1} : ${secs(markers[selected]!)}${zoom >= 16 ? ` (échantillon ${markers[selected]!.toLocaleString('fr-CA')})` : ''} · ` : ''}
       {markers.length} / {max} repères · {(len / SAMPLE_RATE).toFixed(2).replace('.', ',')} s
       {zoom > 1 ? ` · zoom ×${zoom < 10 ? zoom.toFixed(1).replace('.', ',') : Math.round(zoom)}` : ''}
+      {onPick && markers.length > 0 ? ` · touches ${markers.length > 10 ? '1…0, Q…' : '1…'}${sliceKeyLabel(Math.min(markers.length, 24) - 1)} : écouter` : ''}
     </span>
   );
 
