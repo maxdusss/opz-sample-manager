@@ -570,3 +570,5 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .screen-sound .knob input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--dial); border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--dial); }
 .screen-sound .knob input[type=range]:disabled { opacity: .45; cursor: default; }
 .screen-sound .knob input[type=range]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.crash { height: auto; padding: 32px 40px; gap: 14px; }
+.crash pre { white-space: pre-wrap; font-size: 12px; border: 1px solid var(--ink); padding: 12px; max-height: 55vh; overflow: auto; }
