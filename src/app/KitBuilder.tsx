@@ -32,7 +32,9 @@ const secs = (frames: number) => (frames / SAMPLE_RATE).toFixed(2).replace('.', 
 
 let ctx: AudioContext | null = null;
 let voice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
-const FADE = 0.005; // 5 ms : coupe sans clic
+const FADE = 0.005;
+/** Glisser une touche sur une autre (déplacer, échanger, ou copier avec Option). */
+const KEY_DRAG = 'application/x-samplez-key'; // 5 ms : coupe sans clic
 
 /** Arrête le son en cours (fondu très court). */
 function stopVoice() {
@@ -87,6 +89,17 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
   const [source, setSource] = useState<{ name: string; x: Int16Array; pad?: { index: number; gainDb: number; x2: boolean } } | null>(null);
   const slicePanel = useRef<HTMLElement>(null);
   const [removed, setRemoved] = useState<{ index: number; cell: Cell } | null>(null);
+  /** Touche « from » glissée sur « to » : déplacée (vers une touche vide), échangée (vers une pleine), ou copiée. */
+  const moveKey = (from: number, to: number, copy: boolean) => {
+    if (from === to || !cells[from]) return;
+    const a = cells[from]!, b = cells[to];
+    setCells((x) => x.map((v, k) => (k === to ? (copy ? { ...a } : a) : k === from && !copy ? b : v)));
+    setSel(to);
+    setRemoved(null);
+    if (source?.pad && (source.pad.index === from || source.pad.index === to)) setSource(null);
+    setNote(copy ? `touche ${from + 1} copiée sur la ${to + 1}` : b ? `touches ${from + 1} et ${to + 1} échangées` : `touche ${from + 1} déplacée sur la ${to + 1}`);
+  };
+
   const clearKey = (i: number) => {
     const cell = cells[i];
     if (!cell) return;
@@ -358,9 +371,25 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
             <button type="button" className={`key ${cell ? 'full' : ''} ${i === sel ? 'sel' : ''} ${over === i ? 'over' : ''}`}
               aria-label={`touche ${i + 1}${cell ? `, ${cell.name}` : ', vide'}`}
               onClick={() => { setSel(i); if (processed[i]) play(processed[i]!, cell?.x2); }}
-              onDragOver={(e) => { e.preventDefault(); setOver(i); }}
+              draggable={!!cell}
+              onDragStart={(e) => {
+                e.dataTransfer.setData(KEY_DRAG, String(i));
+                e.dataTransfer.setData('text/plain', cell?.name ?? '');
+                e.dataTransfer.effectAllowed = 'copyMove';
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (e.dataTransfer.types.includes(KEY_DRAG)) e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move';
+                setOver(i);
+              }}
               onDragLeave={() => setOver(null)}
-              onDrop={async (e) => { e.preventDefault(); setOver(null); void fillFrom(i, await droppedFiles(e.dataTransfer)); }}>
+              onDrop={async (e) => {
+                e.preventDefault();
+                setOver(null);
+                const from = e.dataTransfer.getData(KEY_DRAG);
+                if (from !== '') { moveKey(Number(from), i, e.altKey); return; }
+                void fillFrom(i, await droppedFiles(e.dataTransfer));
+              }}>
               <span className="key-n">{i + 1}</span>
               <span className="key-name">{cell ? cell.name : '—'}</span>
               {cell && <span className="key-len">{secs(processed[i]!.length)}{cell.x2 ? ' · ×2' : ''}</span>}
@@ -372,6 +401,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
             </div>
           ))}
         </div>
+        {filled > 0 && !removed && !note && <p className="label">Glisse une touche sur une autre pour la déplacer ou les échanger ; avec ⌥ Option, pour la copier.</p>}
         {removed && (
           <p className="label row" style={{ justifyContent: 'flex-start' }}>
             <span>Touche {removed.index + 1} vidée ({removed.cell.name}).</span>
