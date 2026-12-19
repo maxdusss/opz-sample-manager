@@ -572,3 +572,10 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .screen-sound .knob input[type=range]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .crash { height: auto; padding: 32px 40px; gap: 14px; }
 .crash pre { white-space: pre-wrap; font-size: 12px; border: 1px solid var(--ink); padding: 12px; max-height: 55vh; overflow: auto; }
+.roll-tools-seg button { display: inline-flex; align-items: center; padding: 4px 8px; }
+.roll-tools-seg button:disabled { opacity: .4; cursor: default; }
+.roll-grid.edit.tool-arrow { cursor: default; }
+.roll-grid.edit.tool-pencil { cursor: crosshair; }
+.roll-grid.edit.tool-brush { cursor: cell; }
+.roll-grid.edit.tool-pencil .roll-note { cursor: pointer; }
+.roll-grid.edit.tool-brush .roll-note { cursor: cell; }

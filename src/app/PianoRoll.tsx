@@ -67,7 +67,21 @@ type Drag =
   | { kind: 'move'; keys: string[]; x: number; y: number; dupe: boolean }
   | { kind: 'resize'; keys: string[]; x: number }
   | { kind: 'vel'; keys: string[] }
-  | { kind: 'select'; x0: number; y0: number; x: number; y: number; add: Set<string> };
+  | { kind: 'select'; x0: number; y0: number; x: number; y: number; add: Set<string> }
+  | { kind: 'paint'; erase: boolean; pitch: number | null; last: string | null };
+
+/** Comme dans Ableton Live :
+ *  - flèche (mode sélection) : glisser dans le vide = lasso, double-clic = ajouter ou effacer, glisser une note = la
+ *    déplacer (⌥ : la copier, ⌘ : sans grille), bord = durée, ⌘D = dupliquer, flèches = déplacer ;
+ *  - crayon (Draw Mode, B) : clic = une note d'un pas, clic sur une note = l'effacer ; glisser = dessiner (ou effacer,
+ *    si on part d'une note) sur la même hauteur ;
+ *  - pinceau : le crayon, mais la hauteur suit le pointeur. */
+export type Tool = 'arrow' | 'pencil' | 'brush';
+const TOOLS: { id: Tool; name: string; key: string; icon: string }[] = [
+  { id: 'arrow', name: 'flèche', key: 'V', icon: 'M4 2l12 8-5.5 1.2L14 17l-2.2 1-2.6-5.6L5 16z' },
+  { id: 'pencil', name: 'crayon', key: 'B', icon: 'M3 17l1-4.2L13.6 3.2a1.4 1.4 0 0 1 2 0l1.2 1.2a1.4 1.4 0 0 1 0 2L7.2 16 3 17zm2.3-3.6l-.5 2.3 2.3-.5' },
+  { id: 'brush', name: 'pinceau', key: 'P', icon: 'M16.8 2.4a1.3 1.3 0 0 1 1.8 1.8l-7.4 8.6-3-3zM7.2 10.6l3.2 3.2c-.4 2.6-2.6 4.3-5.6 4.2-1 0-2-.3-2.8-.8 1.4-.6 1.8-1.6 1.9-2.8.2-2.2 1.6-3.7 3.3-3.8z' },
+];
 
 export function readNotes(project: proj.Project, pat: number, track: number): RollNote[] {
   const out: RollNote[] = [];
@@ -98,6 +112,8 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
   const [root, setRoot] = useState(() => stored('samplez-roll-root', 0));
   const [scale, setScale] = useState(() => stored('samplez-roll-scale', -1));
   const [fold, setFold] = useState(() => localStorage.getItem('samplez-roll-fold') === '1');
+  const [tool, setTool] = useState<Tool>(() => (localStorage.getItem('samplez-roll-tool') as Tool | null) ?? 'pencil');
+  useEffect(() => { localStorage.setItem('samplez-roll-tool', tool); }, [tool]);
   useEffect(() => {
     localStorage.setItem('samplez-roll-root', String(root));
     localStorage.setItem('samplez-roll-scale', String(scale));
@@ -192,6 +208,18 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
     const { x, y } = at(e);
     const target = (e.target as HTMLElement).closest<HTMLElement>('[data-key]');
     const k = target?.dataset.key;
+    const r0 = target?.getBoundingClientRect();
+    const edge = !!r0 && e.clientX > r0.right - 6;
+    if (editable && (tool === 'pencil' || tool === 'brush') && !edge && !e.shiftKey) {
+      // Draw Mode : partir d'une note efface, partir du vide dessine ; le crayon garde la hauteur du départ.
+      const startNote = k ? notes.find((m) => keyOf(m) === k)!.note : noteAtY(y);
+      orig.current = notes;
+      drag.current = { kind: 'paint', erase: !!k, pitch: tool === 'pencil' ? startNote : null, last: null };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      if (k) { orig.current = notes.filter((m) => keyOf(m) !== k); setPreview(orig.current); drag.current.last = `${notes.find((m) => keyOf(m) === k)!.s}:${startNote}`; }
+      else paint(drag.current, x, y);
+      return;
+    }
     if (k) {
       const n = notes.find((m) => keyOf(m) === k);
       if (!n) return;
@@ -206,32 +234,40 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
       heard.current = n.note;
       drag.current = e.clientX > r.right - 6
         ? { kind: 'resize', keys, x }
-        : { kind: 'move', keys, x, y, dupe: e.metaKey || e.ctrlKey };
+        : { kind: 'move', keys, x, y, dupe: e.altKey };
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       return;
     }
-    // case vide : sélection au lasso avec Maj, sinon une note
-    if (e.shiftKey || !editable) {
+    // case vide : lasso avec la flèche (ou Maj), une note avec le crayon
+    if (e.shiftKey || !editable || tool === 'arrow') {
       drag.current = { kind: 'select', x0: x, y0: y, x, y, add: e.shiftKey ? new Set(sel) : new Set() };
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       if (!e.shiftKey) setSel(new Set());
       return;
     }
-    const s = Math.floor(x / colW), note = noteAtY(y);
-    if (s < 0 || s >= proj.STEPS) return;
-    if (s >= stepCount) { setMsg(`la piste joue ${stepCount} pas`); return; }
-    if (notes.filter((n) => n.s === s).length >= max) { setMsg(`cette piste prend au plus ${max} note${max > 1 ? 's' : ''} par pas`); return; }
-    const n: RollNote = { s, note, velocity: last.current.velocity, duration: last.current.duration, micro: 0 };
-    const next = [...notes.filter((m) => keyOf(m) !== keyOf(n)), n];
-    orig.current = next;
-    setPreview(next);
-    setSel(new Set([keyOf(n)]));
-    onAudition?.(note);
-    drag.current = { kind: 'resize', keys: [keyOf(n)], x: (s + 1) * colW - 3 };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
+  /** Pinceau : une note au pas sous le pointeur (ou on l'efface avec ⌥), une fois par case traversée. */
+  const paint = (d: Extract<Drag, { kind: 'paint' }>, x: number, y: number) => {
+    const s = Math.floor(x / colW), note = d.pitch ?? noteAtY(y);
+    const cell = `${s}:${note}`;
+    if (s < 0 || s >= stepCount || cell === d.last) return;
+    d.last = cell;
+    const cur = orig.current;
+    if (d.erase) {
+      const hit = cur.filter((n) => n.s === s && n.note === note);
+      if (hit.length) { orig.current = cur.filter((n) => !hit.includes(n)); setPreview(orig.current); }
+      return;
+    }
+    if (cur.some((n) => n.s === s && n.note === note)) return;
+    if (cur.filter((n) => n.s === s).length >= max) { setMsg(`cette piste prend au plus ${max} note${max > 1 ? 's' : ''} par pas`); return; }
+    orig.current = [...cur, { s, note, velocity: last.current.velocity, duration: U, micro: 0 }];
+    setPreview(orig.current);
+    if (note !== heard.current) { heard.current = note; onAudition?.(note); }
   };
 
   const transform = (d: Drag, x: number, y: number, alt: boolean): RollNote[] => {
+    if (d.kind === 'paint') return orig.current;
     const set = new Set(d.kind === 'select' ? [] : d.keys);
     if (d.kind === 'move') {
       const dt = alt ? Math.round(((x - d.x) / colW) * 24) : Math.round((x - d.x) / colW) * 24;
@@ -271,7 +307,8 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
       setLasso({ x0, x1, y0, y1 });
       return;
     }
-    const next = transform(d, x, y, e.altKey);
+    if (d.kind === 'paint') { paint(d, x, y); return; }
+    const next = transform(d, x, y, e.metaKey || e.ctrlKey);
     if (d.kind === 'move') {
       const first = orig.current.find((n) => d.keys.includes(keyOf(n)));
       const pitch = first ? shift(first.note, Math.round(-(y - d.y) / rowH)) : null;
@@ -285,8 +322,9 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
     drag.current = null;
     setLasso(null);
     if (!d || d.kind === 'select' || d.kind === 'vel') return;
+    if (d.kind === 'paint') { heard.current = null; commit(orig.current, new Set()); return; }
     const { x, y } = at(e);
-    const next = transform(d, x, y, e.altKey);
+    const next = transform(d, x, y, e.metaKey || e.ctrlKey);
     const changed = JSON.stringify(next.map(keyOf).sort()) !== JSON.stringify(base.map(keyOf).sort())
       || next.some((n) => { const b = base.find((m) => keyOf(m) === keyOf(n)); return !b || b.duration !== n.duration || b.micro !== n.micro || b.velocity !== n.velocity; });
     if (!changed) { setPreview(null); return; }
@@ -313,10 +351,26 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); onUndo?.(); return; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(new Set(base.map(keyOf))); return; }
     if (e.key === 'Escape') { setSel(new Set()); return; }
+    if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.key.toUpperCase() === 'B') { setTool((t) => (t === 'pencil' ? 'arrow' : 'pencil')); return; }
+      const t = TOOLS.find((x) => x.key === e.key.toUpperCase() || String(TOOLS.indexOf(x) + 1) === e.key);
+      if (t) { setTool(t.id); return; }
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      if (!editable || !sel.size) return;
+      const chosen = base.filter((n) => sel.has(keyOf(n)));
+      const span = Math.max(...chosen.map((n) => n.s)) - Math.min(...chosen.map((n) => n.s)) + 1;
+      const copies = chosen.map((n) => ({ ...n, s: n.s + span })).filter((n) => n.s < proj.STEPS);
+      const keys = new Set(copies.map(keyOf));
+      if (copies.length) commit([...base.filter((n) => !keys.has(keyOf(n))), ...copies], keys);
+      return;
+    }
     if (!editable || !sel.size) return;
     if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); remove(sel); return; }
     const dn = e.key === 'ArrowUp' ? (e.shiftKey ? 12 : 1) : e.key === 'ArrowDown' ? (e.shiftKey ? -12 : -1) : 0;
-    const dt = e.key === 'ArrowRight' ? (e.altKey ? 1 : 24) : e.key === 'ArrowLeft' ? (e.altKey ? -1 : -24) : 0;
+    const fine = e.metaKey || e.ctrlKey || e.altKey;
+    const dt = e.key === 'ArrowRight' ? (fine ? 1 : 24) : e.key === 'ArrowLeft' ? (fine ? -1 : -24) : 0;
     if (!dn && !dt) return;
     e.preventDefault();
     const moved = base.filter((n) => sel.has(keyOf(n))).map((n) => {
@@ -366,8 +420,16 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
 
   return (
     <div className="roll">
-      {!drum && (
-        <div className="row roll-scale">
+      <div className="row roll-scale">
+        <span className="seg roll-tools-seg" role="radiogroup" aria-label="Outil">
+          {TOOLS.map((t) => (
+            <button key={t.id} type="button" role="radio" aria-checked={tool === t.id} className={tool === t.id ? 'on' : ''}
+              title={`${t.name} (${t.key})`} aria-label={t.name} disabled={!editable} onClick={() => setTool(t.id)}>
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d={t.icon} fill="currentColor" /></svg>
+            </button>
+          ))}
+        </span>
+        {!drum && (<>
           <span className="label">gamme</span>
           <select aria-label="Tonique" value={root} onChange={(e) => setRoot(Number(e.target.value))} disabled={scale < 0}>
             {NOTE.map((n, i) => <option key={n} value={i}>{n}</option>)}
@@ -384,8 +446,8 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
           }}>deviner</button>
           <label className="check"><input type="checkbox" checked={fold} disabled={scale < 0} onChange={(e) => setFold(e.target.checked)} /> replier sur la gamme</label>
           {scale >= 0 && base.some((n) => !inScale(n.note, root, scale)) && <span className="label">{base.filter((n) => !inScale(n.note, root, scale)).length} note(s) hors gamme</span>}
-        </div>
-      )}
+        </>)}
+      </div>
       <div className="roll-ruler" style={{ ['--sbw' as string]: `${sbw}px` }} aria-hidden="true">
         <span />
         <div>
@@ -406,12 +468,21 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
             );
           })}
         </div>
-        <div ref={gridRef} className={`roll-grid ${editable ? 'edit' : ''}`} style={{ height: rows * rowH, ['--rh' as string]: `${rowH}px` }} tabIndex={0}
+        <div ref={gridRef} className={`roll-grid ${editable ? `edit tool-${tool}` : ''}`} style={{ height: rows * rowH, ['--rh' as string]: `${rowH}px` }} tabIndex={0}
           role="application" aria-label={`Piano roll, ${notes.length} notes`}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setPreview(null); setLasso(null); }}
           onKeyDown={key} onDoubleClick={(e) => {
             const k = (e.target as HTMLElement).closest<HTMLElement>('[data-key]')?.dataset.key;
-            if (k) remove(new Set([k]));
+            if (k && tool === 'arrow') remove(new Set([k]));
+            else if (!k && tool === 'arrow' && editable) {
+              const { x, y } = at(e);
+              const s = Math.floor(x / colW), note = noteAtY(y);
+              if (s >= 0 && s < stepCount && base.filter((n) => n.s === s).length < max) {
+                const n = { s, note, velocity: last.current.velocity, duration: U, micro: 0 };
+                commit([...base, n], new Set([keyOf(n)]));
+                onAudition?.(note);
+              }
+            }
           }}>
           {pitches.map((n, i) => {
             if (drum) return null;
@@ -451,7 +522,9 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
         {msg ? <strong>{msg}</strong>
           : selNotes.length === 1 ? `${drum ? `touche ${selNotes[0]!.note - 52}` : noteName(selNotes[0]!.note)} · pas ${selNotes[0]!.s + 1} · vélocité ${selNotes[0]!.velocity}`
             : selNotes.length > 1 ? `${selNotes.length} notes sélectionnées`
-              : editable ? 'clic : note · glisser : déplacer · bord droit : durée · ⌥ : au tic près · ⌘ glisser : copier · Maj : lasso · ⌫ ou double-clic : effacer · ↑↓ : transposer'
+              : editable ? (tool === 'arrow' ? 'flèche : glisser dans le vide : lasso · glisser une note : déplacer (⌥ copier, ⌘ sans grille) · bord : durée · double-clic : ajouter ou effacer · ⌘D dupliquer · ⌫ effacer · ↑↓ transposer'
+                : tool === 'pencil' ? 'crayon : clic : une note · clic sur une note : l’effacer · glisser : dessiner ou effacer sur la même hauteur · bord : durée'
+                  : 'pinceau : glisser : dessiner en suivant la hauteur · partir d’une note : effacer') + ' · B : crayon/flèche · V P : flèche, pinceau'
                 : 'lecture seule'}
       </p>
     </div>
