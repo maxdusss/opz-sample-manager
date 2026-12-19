@@ -1,6 +1,6 @@
 // L'écran contre l'OP-Z simulé : la banque du projet actif arrive, se relit sur demande, et un son s'écrit.
 import { describe, expect, it } from 'vitest';
-import { ScreenSession } from '../src/live/screen';
+import { MAX_UPLOAD, ScreenSession, bankUploadFrames } from '../src/live/screen';
 import { FakeOpz, VirtualTransport, defaultFiles, project as proj } from '../src/vendor/opz-core/index.ts';
 
 /** Fait tourner la session sur l'horloge virtuelle du simulateur jusqu'à ce que `until` soit vrai. */
@@ -27,5 +27,41 @@ describe('écran OP-Z', () => {
     await runUntil(s, () => s.state.readAt !== first, 4000);
     expect(new proj.Project(undefined, s.state.bank!).sound(pat, 5)).toEqual(next);
     await s.stop();
+  });
+
+  it('écrit des notes dans le pattern en cours, vérifie, puis annule', async () => {
+    const dev = new FakeOpz(defaultFiles());
+    const t = new VirtualTransport(dev);
+    const s = new ScreenSession(t, () => {}, () => {}, () => t.clock() * 1000, () => new Promise((r) => setTimeout(r, 0)));
+    s.start();
+    await runUntil(s, () => s.state.bank !== null, 4000);
+    const pat = s.state.address! & 0x0f;
+    const melody = [[0, 60], [2, 63], [4, 67], [7, 70]] as const;
+    s.edit({ pattern: pat, track: 5, apply: (p) => { for (const [st, n] of melody) p.setNotes(pat, 5, st, [{ note: n, velocity: 90, duration: 3100 }]); } });
+    // affiché tout de suite
+    expect(new proj.Project(undefined, s.state.bank!).notes(pat, 5, 2)[0]!.note).toBe(63);
+    await runUntil(s, () => s.state.writing === 'idle' && dev.banksReceived === 1, 8000);
+    expect(s.state.writeError).toBeNull();
+    expect(dev.log).toContain(`bank upload: project 9, ${pat + 1} patterns`);
+    const onDevice = dev.activeProject();
+    expect(onDevice.notes(pat, 5, 4)).toEqual([{ note: 67, velocity: 90, duration: 3100, micro: 0, age: 0 }]);
+    expect(onDevice.patternInUse(pat)).toBe(true);
+    expect(dev.log).toContain('sound track 0 set'); // le `$0E` qui fait enregistrer le projet
+    expect(s.state.canUndo).toBe(true);
+    s.undo();
+    await runUntil(s, () => s.state.writing === 'idle' && dev.banksReceived === 2, 8000);
+    expect(dev.activeProject().notes(pat, 5, 4)).toEqual([]);
+    expect(s.state.canUndo).toBe(false);
+    await s.stop();
+  });
+
+  it('refuse un envoi hors règles', () => {
+    expect(() => bankUploadFrames(new Uint8Array(100), 0, 1)).toThrow();
+    expect(() => bankUploadFrames(new Uint8Array(proj.PATTERN_SIZE), 10, 1)).toThrow();
+    const noise = new Uint8Array(proj.PATTERN_SIZE * 4).map(() => Math.floor(Math.random() * 256));
+    expect(() => bankUploadFrames(noise, 0, 1)).toThrow(/trop chargé/);
+    const frames = bankUploadFrames(new proj.Project().bank.subarray(0, proj.PATTERN_SIZE * 3), 8, 0x1234);
+    expect(frames.length).toBeGreaterThan(0);
+    expect(MAX_UPLOAD).toBe(65504);
   });
 });

@@ -177,4 +177,13 @@ Onglet **écran** : ce que montrait l’app OP-Z de TE, par la même session (St
 - **Séquence** : les 16 pas de la piste choisie (notes, vélocité, verrous de paramètres) avec la position de lecture ; la vue d’ensemble du pattern ; les 16 patterns du projet.
 - **Son** : les 18 réglages de la piste (P1, P2, filtre, enveloppe, LFO, envois FX, pan, niveau, portamento, style de note). Ils bougent avec les molettes et se modifient depuis l’écran : le changement part tout de suite vers l’OP-Z, dans le pattern en cours.
 
+**Piano roll** (vue par défaut de la séquence, « pas » pour l’ancienne grille) : les notes de la piste choisie dans le pattern en cours, en hauteur, en durée et en vélocité, avec la tête de lecture. Les pistes de batterie montrent les 24 touches du kit. Avec « modifier les notes » :
+
+- clic : une note (glisser tout de suite : sa durée) ; glisser une note : la déplacer ; bord droit : la durée (au quart de pas, ⌥ au tic près) ; ⌥ en déplaçant : micro-décalage (24 tics par pas) ; ⌘ en glissant : copier ;
+- Maj : lasso ; ⌘A : tout ; ⌫ ou double-clic : effacer ; ↑↓ : transposer (Maj : à l’octave) ; ←→ : un pas (⌥ : un tic) ;
+- la bande « vélocité » se dessine à la souris ; « écouter » joue la note sur l’OP-Z pendant l’édition ;
+- « annuler » (⌘Z) remet le pattern d’avant le dernier envoi.
+
+Chaque modification part 250 ms après la dernière, comme l’app de TE : le pattern est renvoyé à l’OP-Z (`$09`/`$0A`, en mémoire), puis relu pour vérifier. Si l’OP-Z a changé quelque chose entre-temps, l’écran relit d’abord et réapplique la modification par-dessus. Limites de l’OP-Z respectées : 2 notes par pas en batterie, 4 en basse, lead et accords, 8 en arp.
+
 Le projet est relu quand l’OP-Z signale une modification (le détail de ses messages n’est pas encore décodé), ou avec « relire ». L’écran se met en pause pendant un push, un backup ou une relecture des réglages, et reprend tout seul.

@@ -6,13 +6,45 @@
 //   `$08` : l'OP-Z renvoie toute la banque (lecture seule).
 //   `$02` : l'OP-Z prévient à chaque modification (format non décodé) ; on relit alors la banque, une fois que ça se calme.
 //   `$0E` (piste + 18 octets) : change le son de la piste dans le pattern actif (prouvé sur l'appareil, notes d'OP-FREE).
+//   `$09`/`$0A` envoyés par nous : remplacent les patterns 1…N du projet actif, en mémoire (prouvé, notes d'OP-FREE) ;
+//   l'OP-Z accuse chaque partie avec `$0B`, refuse une partie fautive avec `$08 FF FF FF FF`. Règles (patterns.md §7.8) :
+//   patterns entiers, au plus 65 504 octets compressés, le projet pris à l'adresse de l'OP-Z, relu ensuite par `$08`.
 //
 // La session partage le port MIDI avec le service de fichiers : elle doit être arrêtée pendant un push ou un backup.
 
+import { zlibSync } from 'fflate';
 import {
-  BANK_CHUNK, type Transport, project as proj, bankAckFrame, bankRequestFrame, decodeFrame, decompress, readU16le, soundFrame,
-  stateSyncClientHello,
+  BANK_CHUNK, type Transport, project as proj, bankAckFrame, bankRequestFrame, concat, decodeFrame, decompress, frame,
+  readU16le, soundFrame, stateSyncClientHello, u16le,
 } from '../vendor/opz-core/index.ts';
+
+/** Au-delà, le décalage 16 bits des parties reçues par l'OP-Z reboucle sur le début (patterns.md §5). */
+export const MAX_UPLOAD = 65_504;
+
+/** Les trames `$09`/`$0A` qui remplacent les patterns 1…N du projet `project` (0-9) par `prefix` (N patterns entiers). */
+export function bankUploadFrames(prefix: Uint8Array, project: number, transfer: number): Uint8Array[] {
+  if (!Number.isInteger(project) || project < 0 || project > 9) throw new Error('projet hors de 1 à 10');
+  if (!prefix.length || prefix.length % proj.PATTERN_SIZE || prefix.length > proj.BANK_SIZE) throw new Error('patterns entiers seulement');
+  const z = zlibSync(prefix, { level: 9 });
+  if (z.length > MAX_UPLOAD) throw new Error('projet trop chargé pour un envoi en direct');
+  const out: Uint8Array[] = [];
+  for (let i = 0, n = 0; i < z.length; i += BANK_CHUNK, n++) {
+    const last = i + BANK_CHUNK >= z.length;
+    out.push(frame(last ? 0x0a : 0x09, concat(Uint8Array.of(project << 4, 0), u16le(transfer), u16le(n), z.subarray(i, i + BANK_CHUNK))));
+  }
+  return out;
+}
+
+/** Une modification de notes : appliquée à une copie du projet, sur la piste `track` du pattern `pattern`. */
+export interface NoteEdit { pattern: number; track: number; apply: (p: proj.Project) => void; undo?: boolean }
+
+/** Les notes d'une piste, pour vérifier que l'OP-Z a bien pris l'envoi. */
+const signature = (p: proj.Project, pattern: number, track: number) => JSON.stringify(
+  Array.from({ length: proj.STEPS }, (_, s) => p.notes(pattern, track, s).map((n) => [n.note, n.velocity, n.duration, n.micro])));
+
+interface Snapshot { patterns: Map<number, Uint8Array>; tracks: [number, number][] }
+
+export type WriteState = 'idle' | 'pending' | 'sending' | 'checking';
 
 export const CLIENT_ID = 0x4242;
 
@@ -30,10 +62,15 @@ export interface ScreenState {
   reading: boolean;
   /** L'OP-Z a signalé des modifications depuis la dernière lecture. */
   changed: boolean;
+  /** Écriture des notes : en attente, en cours d'envoi, en vérification. */
+  writing: WriteState;
+  writeError: string | null;
+  canUndo: boolean;
 }
 
 export class ScreenSession {
-  state: ScreenState = { connected: false, bank: null, address: null, pattern: null, project: null, readAt: null, reading: false, changed: false };
+  state: ScreenState = { connected: false, bank: null, address: null, pattern: null, project: null, readAt: null, reading: false,
+    changed: false, writing: 'idle', writeError: null, canUndo: false };
   private running = false;
   private loopDone: Promise<void> | null = null;
   private lastHello = 0;
@@ -42,6 +79,17 @@ export class ScreenSession {
   private lastChange = 0;
   private wantRefresh = false;
   private asked = false;
+  /** La dernière banque lue sur l'OP-Z ; `state.bank` y ajoute les modifications pas encore envoyées. */
+  private device: Uint8Array | null = null;
+  private queue: NoteEdit[] = [];
+  private lastEdit = 0;
+  private undos: Snapshot[] = [];
+  private check: { expect: { pattern: number; track: number; sig: string }[]; tries: number; at: number } | null = null;
+  /** L'OP-Z accuse-t-il les parties ? (null : pas encore su) */
+  private acks: boolean | null = null;
+  private partsSent = 0;
+  /** Attente minimale entre deux envois après la dernière modification (les glisser-déposer en font plusieurs). */
+  debounceMs = 250;
 
   /** `clock` en millisecondes (l'horloge virtuelle du simulateur dans les tests) ; `idle` laisse respirer la page
    *  entre deux tours quand le transport répond sans attendre. */
@@ -75,6 +123,36 @@ export class ScreenSession {
     this.wantRefresh = true;
   }
 
+  /** Modifier des notes : affiché tout de suite, envoyé à l'OP-Z après 250 ms sans autre modification. */
+  edit(e: NoteEdit) {
+    if (!this.device) return;
+    this.queue.push(e);
+    this.lastEdit = this.clock();
+    this.emit({ bank: this.withQueue(this.device), writing: 'pending', writeError: null });
+  }
+
+  /** Remettre les patterns d'avant le dernier envoi. */
+  undo() {
+    const snap = this.undos.pop();
+    if (!snap || !this.device) return;
+    this.edit({ pattern: Math.max(...snap.patterns.keys()), track: snap.tracks[0]?.[1] ?? 0, undo: true, apply: (p) => {
+      for (const [n, bytes] of snap.patterns) p.bank.set(bytes, n * proj.PATTERN_SIZE);
+    } });
+    // `edit` a ajouté une modification ; elle porte aussi les pistes à vérifier.
+    const last = this.queue[this.queue.length - 1]!;
+    (last as NoteEdit & { tracks?: [number, number][] }).tracks = snap.tracks;
+    this.emit({ canUndo: this.undos.length > 0 });
+  }
+
+  private withQueue(base: Uint8Array): Uint8Array {
+    if (!this.queue.length) return base;
+    const p = new proj.Project(undefined, base);
+    for (const e of this.queue) {
+      try { e.apply(p); } catch (err) { this.log(`modification ignorée : ${(err as Error).message}`); }
+    }
+    return p.bank;
+  }
+
   /** Change le son d'une piste dans le pattern actif. */
   async setSound(track: number, values: readonly number[]) {
     await this.t.send(soundFrame(track, values));
@@ -94,11 +172,28 @@ export class ScreenSession {
         await this.t.send(bankRequestFrame());
         this.emit({ reading: true });
       }
+      // Vérification lente : une deuxième lecture.
+      if (this.check && this.check.tries > 0 && !this.rx && !this.state.reading && now - this.check.at > 2000) {
+        this.check.at = Infinity;
+        await this.t.send(bankRequestFrame());
+        this.emit({ reading: true });
+      }
+      // Des modifications de notes à envoyer, sur une banque à jour.
+      if (this.queue.length && !this.rx && !this.state.reading && !this.check && now - this.lastEdit >= this.debounceMs) {
+        if (this.state.changed) this.wantRefresh = true;
+        else await this.upload();
+      }
       const raw = await this.t.receive(31);
       await this.idle();
       if (!raw) continue;
       let f;
       try { f = decodeFrame(raw); } catch { continue; }
+      await this.handle(f);
+    }
+  }
+
+  private async handle(f: { messageId: number; payload: Uint8Array }) {
+    {
       switch (f.messageId) {
         case 0x01:
           this.lastAck = this.clock();
@@ -144,8 +239,100 @@ export class ScreenSession {
     let bank: Uint8Array;
     try { bank = decompress(z, proj.BANK_SIZE); } catch { bank = new Uint8Array(0); }
     if (bank.length !== proj.BANK_SIZE) { this.log('banque illisible : on la redemande'); await this.t.send(bankRequestFrame()); return; }
-    this.emit({ bank, address: rx.address, readAt: Date.now(), reading: false, changed: false,
-      pattern: this.state.pattern ?? (rx.address & 0x0f), project: this.state.project ?? (rx.address >> 4) });
+    this.device = bank;
+    let writing = this.state.writing, writeError = this.state.writeError;
+    if (this.check) {
+      const p = new proj.Project(undefined, bank);
+      if (this.check.expect.every((x) => signature(p, x.pattern, x.track) === x.sig)) { this.check = null; writing = 'idle'; }
+      else if (this.check.tries === 0) { this.check.tries = 1; this.check.at = this.clock(); }
+      else {
+        this.check = null;
+        writing = 'idle';
+        writeError = 'L’OP-Z ne montre pas la modification : l’écran affiche ce qu’il a vraiment.';
+      }
+    }
+    if (!this.check && this.queue.length) writing = 'pending';
+    this.emit({ bank: this.withQueue(bank), address: rx.address, readAt: Date.now(), reading: false, changed: false,
+      pattern: this.state.pattern ?? (rx.address & 0x0f), project: this.state.project ?? (rx.address >> 4), writing, writeError });
+  }
+
+  // -- envoi des notes -----------------------------------------------------------------------------------------------
+
+  private async upload() {
+    const base = this.device!, address = this.state.address;
+    if (address == null) return;
+    const edits = this.queue;
+    this.queue = [];
+    const p = new proj.Project(undefined, base);
+    const touched = new Set<number>();
+    const tracks: [number, number][] = [];
+    for (const e of edits) {
+      try { e.apply(p); } catch (err) { this.log(`modification ignorée : ${(err as Error).message}`); continue; }
+      touched.add(e.pattern);
+      const extra = (e as NoteEdit & { tracks?: [number, number][] }).tracks;
+      for (const tr of extra ?? [[e.pattern, e.track] as [number, number]]) {
+        touched.add(tr[0]);
+        if (!tracks.some(([a, b]) => a === tr[0] && b === tr[1])) tracks.push(tr);
+      }
+    }
+    if (!touched.size) { this.emit({ bank: base, writing: 'idle' }); return; }
+    const n = Math.max(...touched) + 1;
+    const project = address >> 4;
+    const snap: Snapshot = { patterns: new Map([...touched].map((i) => [i, base.slice(i * proj.PATTERN_SIZE, (i + 1) * proj.PATTERN_SIZE)])), tracks };
+    this.emit({ bank: p.bank, writing: 'sending', writeError: null });
+    this.partsSent = 0;
+    try {
+      await this.sendBank(p.bank.subarray(0, n * proj.PATTERN_SIZE), project);
+    } catch (err) {
+      this.log(`envoi refusé : ${(err as Error).message}`);
+      // Une banque à moitié reçue est à moitié écrite : on remet celle d'avant.
+      if (this.partsSent) { try { await this.sendBank(base.subarray(0, n * proj.PATTERN_SIZE), project); } catch { /* relu juste après */ } }
+      this.wantRefresh = true;
+      this.emit({ bank: base, writing: 'idle', writeError: `L’OP-Z a refusé l’envoi (${(err as Error).message}). Rien n’a changé.` });
+      return;
+    }
+    this.device = p.bank;
+    if (!edits.every((e) => e.undo)) this.undos.push(snap);
+    if (this.undos.length > 40) this.undos.shift();
+    // L'envoi ne marque pas le projet à enregistrer ; un `$0E` le fait (son inchangé : le même réglage).
+    const active = address & 0x0f;
+    await this.t.send(soundFrame(0, p.sound(active, 0)));
+    this.check = { expect: tracks.map(([pattern, track]) => ({ pattern, track, sig: signature(p, pattern, track) })), tries: 0, at: this.clock() };
+    this.wantRefresh = true;
+    this.emit({ writing: 'checking', canUndo: this.undos.length > 0 });
+  }
+
+  private async sendBank(prefix: Uint8Array, project: number) {
+    const transfer = 1 + Math.floor(Math.random() * 0xfffe);
+    const frames = bankUploadFrames(prefix, project, transfer);
+    for (let i = 0; i < frames.length; i++) {
+      await this.t.send(frames[i]!);
+      this.partsSent++;
+      if (i < frames.length - 1) await this.waitAck(transfer, i);
+    }
+  }
+
+  /** Attendre l'accusé `$0B` d'une partie, en gardant la session vivante. Si l'OP-Z n'en envoie pas, on espace. */
+  private async waitAck(transfer: number, index: number) {
+    const wait = this.acks === false ? 15 : 500;
+    const until = this.clock() + wait;
+    while (this.clock() < until) {
+      if (this.clock() - this.lastHello >= 1000) { await this.t.send(stateSyncClientHello(CLIENT_ID)); this.lastHello = this.clock(); }
+      const raw = await this.t.receive(Math.min(31, Math.max(1, until - this.clock())));
+      await this.idle();
+      if (!raw) continue;
+      let f;
+      try { f = decodeFrame(raw); } catch { continue; }
+      if (f.messageId === 0x0b && f.payload.length === 8 && readU16le(f.payload, 4) === transfer && readU16le(f.payload, 6) === index) {
+        this.acks = true;
+        return;
+      }
+      if (f.messageId === 0x08 && f.payload.length === 4 && f.payload.every((b) => b === 0xff)) throw new Error('partie refusée');
+      if (f.messageId === 0x09 || f.messageId === 0x0a) continue; // pas de lecture pendant un envoi
+      await this.handle(f);
+    }
+    if (this.acks === true) throw new Error('pas de réponse de l’OP-Z');
+    this.acks = false;
   }
 }
 

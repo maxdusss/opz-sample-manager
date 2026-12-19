@@ -38,7 +38,7 @@
 
 import { concat, readU16le, readU32le, u16le, u32le, utf8 } from "./bytes.ts";
 import { BOOT_PATCH, type Doc } from "./plan.ts";
-import { Project, projectPath } from "./project.ts";
+import { BANK_SIZE, PATTERN_SIZE, Project, projectPath } from "./project.ts";
 import { dumps, loads, pyInt, pyRepr } from "./pyjson.ts";
 import type { Transport } from "./session.ts";
 import { compress, decodeFrame, decompress, frame } from "./sysex.ts";
@@ -207,6 +207,11 @@ export class FakeOpz implements Transport {
   /** The bank transfer in progress. */
   bankOut: { chunks: Uint8Array[]; next: number } | null = null;
   banksSent = 0;
+  /** Banks written by the host (`$09`/`$0A`), by project: RAM only, as on the device (research/patterns.md §5). */
+  ram = new Map<number, Uint8Array>();
+  /** The host's bank upload in progress, and the uploads applied. */
+  bankIn: { transfer: number; chunks: Uint8Array[] } | null = null;
+  banksReceived = 0;
   now = 0;
   lastHello: number | null = null;
   sounds: number[][] = Array.from({ length: 16 }, () => [...DEFAULT_SOUND]);
@@ -228,6 +233,8 @@ export class FakeOpz implements Transport {
     switch (f.messageId) {
       case 0x00: return this.on00(f.payload);
       case 0x08: return this.on08(f.payload);
+      case 0x09:
+      case 0x0a: return this.onBankIn(f.messageId === 0x0a, f.payload);
       case 0x0b: return this.on0b(f.payload);
       case 0x0e: return this.on0e(f.payload);
       case 0x51: return this.on51(f.payload);
@@ -363,6 +370,8 @@ export class FakeOpz implements Transport {
     } catch {
       pr = new Project();
     }
+    const ram = this.ram.get(this.project);
+    if (ram) pr = new Project(pr.glob, ram);
     this.sounds.forEach((values, track) => pr.setSound(this.pattern, track, values));
     return pr;
   }
@@ -426,6 +435,41 @@ export class FakeOpz implements Transport {
     if (!this.stateLive() || tx === null || p.length !== 8 || readU16le(p, 4) !== BANK_TRANSFER
       || readU16le(p, 6) !== tx.next - 1) return;
     this.sendBankPart();
+  }
+
+  /** The host uploads patterns 1..N of a project (device `0x8011445c`/`0x801141a8`): every non-final part is 6 + 178
+   *  bytes, the transfer id stays, the index counts from 0; each non-final part is acked with `$0B`; on a bad part
+   *  `$08 FF FF FF FF`. The receiver sets no dirty flag: the bank lives in RAM. */
+  protected onBankIn(final: boolean, p: Uint8Array): void {
+    if (!this.stateLive()) return;
+    const bad = () => { this.bankIn = null; this.out.push(frame(0x08, Uint8Array.of(0xff, 0xff, 0xff, 0xff))); };
+    if (p.length < 7 || p.length - 6 > BANK_CHUNK || (!final && p.length - 6 !== BANK_CHUNK)) return bad();
+    const transfer = readU16le(p, 2), index = readU16le(p, 4);
+    if (index === 0) this.bankIn = { transfer, chunks: [] };
+    else if (!this.bankIn || this.bankIn.transfer !== transfer || this.bankIn.chunks.length !== index) return bad();
+    this.bankIn!.chunks.push(p.slice(6));
+    if (!final) {
+      this.out.push(frame(0x0b, concat(Uint8Array.of(9, 0, 0, 0), u16le(transfer), u16le(index))));
+      return;
+    }
+    const z = concat(...this.bankIn!.chunks);
+    this.bankIn = null;
+    let prefix: Uint8Array;
+    try { prefix = decompress(z, BANK_SIZE); } catch { return bad(); }
+    const project = p[0]! >> 4;
+    if (project > 9 || !prefix.length || prefix.length % PATTERN_SIZE) return bad();
+    const keep = this.project;
+    this.project = project;
+    const bank = this.activeProject().bank;
+    this.project = keep;
+    bank.set(prefix, 0);
+    this.ram.set(project, bank);
+    if (project === this.project) {
+      const pr = new Project(undefined, bank);
+      this.sounds = this.sounds.map((_, t) => pr.sound(this.pattern, t));
+    }
+    this.banksReceived += 1;
+    this.log.push(`bank upload: project ${project + 1}, ${prefix.length / PATTERN_SIZE} patterns`);
   }
 
   protected on0e(p: Uint8Array): void {

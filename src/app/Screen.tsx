@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { type Doc, project as proj } from '../vendor/opz-core/index.ts';
 import { CC_PARAMS, ScreenSession, type ScreenState, type SharedPort, ccToByte } from '../live/screen';
 import { type LiveMidi, liveMidi } from '../live/webmidi';
+import { PianoRoll } from './PianoRoll';
 
 interface Props {
   /** L'onglet est affiché : la session ne tourne que dans ce cas. */
@@ -43,6 +44,12 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   const session = useRef<ScreenSession | null>(null);
   const pending = useRef<Map<number, number[]>>(new Map());
   const sendTimer = useRef<number | null>(null);
+  const [view, setView] = useState<'piano' | 'pas'>(() => (localStorage.getItem('samplez-seq-view') === 'pas' ? 'pas' : 'piano'));
+  const [writeOn, setWriteOn] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [listen, setListen] = useState(() => localStorage.getItem('samplez-roll-listen') !== '0');
+  useEffect(() => { localStorage.setItem('samplez-seq-view', view); }, [view]);
+  useEffect(() => { localStorage.setItem('samplez-roll-listen', listen ? '1' : '0'); }, [listen]);
 
   // -- session : seulement quand l'onglet est affiché et que le port est libre --------------------------------------
   useEffect(() => {
@@ -133,6 +140,20 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
     }, 40);
   };
 
+  /** Écouter une note sur l'OP-Z (entrée MIDI, canal de la piste) ; pas en démo. */
+  const audition = (t: number, note: number) => {
+    if (!listen || demo || !port || paused) return;
+    try {
+      void port.base.send(Uint8Array.of(0x90 | t, note, 100));
+      setTimeout(() => { try { void port.base.send(Uint8Array.of(0x80 | t, note, 0)); } catch { /* port fermé */ } }, 180);
+    } catch { /* port fermé */ }
+  };
+
+  const askWrite = () => {
+    if (writeOn) { setWriteOn(false); return; }
+    if (localStorage.getItem('samplez-roll-ok') === '1') setWriteOn(true); else setAsking(true);
+  };
+
   // -- rendu -------------------------------------------------------------------------------------------------------
   if (!port) {
     return (
@@ -154,6 +175,9 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
         : state.changed ? 'modifications sur l’OP-Z : relecture…'
           : readAgo !== null ? `à jour${readAgo > 2 ? ` (lu il y a ${readAgo} s)` : ''}` : 'en attente du projet…';
   const editable = !!project && !paused && !!state?.connected;
+  const playPos = transport.playing ? (transport.clocks / 6) % stepCount : null;
+  const writeStatus = state?.writing === 'pending' ? 'notes à envoyer…' : state?.writing === 'sending' ? 'envoi des notes…'
+    : state?.writing === 'checking' ? 'vérification…' : null;
 
   return (
     <div className="screen">
@@ -197,9 +221,41 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
           </ul>
 
           <section className="screen-main" aria-label="Séquence">
-            <div className="row">
+            <div className="row seq-head">
               <h2>{TRACK_LABELS[sel]} <span className="label">· {stepCount} pas{track && sel < 8 ? ` · ${plugName(track.plug)}` : ''}</span></h2>
+              <span className="seg" role="group" aria-label="Vue">
+                <button type="button" className={view === 'piano' ? 'on' : ''} aria-pressed={view === 'piano'} onClick={() => setView('piano')}>piano roll</button>
+                <button type="button" className={view === 'pas' ? 'on' : ''} aria-pressed={view === 'pas'} onClick={() => setView('pas')}>pas</button>
+              </span>
+              {view === 'piano' && (
+                <span className="row roll-tools">
+                  <label className="check"><input type="checkbox" checked={listen} onChange={(e) => setListen(e.target.checked)} disabled={demo} /> écouter</label>
+                  <button type="button" className={`btn small ${writeOn ? 'on' : ''}`} aria-pressed={writeOn} disabled={!editable} onClick={askWrite}>
+                    {writeOn ? 'modification : oui' : 'modifier les notes'}
+                  </button>
+                  <button type="button" className="btn small" disabled={!state?.canUndo || !editable} onClick={() => session.current?.undo()}>annuler</button>
+                  {writeStatus && <span className="label" aria-live="polite">{writeStatus}</span>}
+                </span>
+              )}
             </div>
+            {state?.writeError && <p className="msg error" role="alert">{state.writeError}</p>}
+            {asking && (
+              <div className="roll-ask" role="dialog" aria-label="Modifier les notes sur l’OP-Z">
+                <p>Chaque modification remplace le pattern en cours dans la mémoire de l’OP-Z, comme l’app de TE le fait. Si tu changes
+                  la même chose sur l’OP-Z au même moment, la version de l’écran l’emporte. « Annuler » remet le pattern d’avant.
+                  Fais un backup avant si ce projet compte.</p>
+                <span className="row">
+                  <button type="button" className="btn small" onClick={() => { localStorage.setItem('samplez-roll-ok', '1'); setAsking(false); setWriteOn(true); }}>activer</button>
+                  <button type="button" className="btn small ghost" onClick={() => setAsking(false)}>pas maintenant</button>
+                </span>
+              </div>
+            )}
+            {view === 'piano' ? (
+              <PianoRoll project={project} pat={pat} track={sel} stepCount={stepCount} playPos={playPos}
+                editable={editable && writeOn}
+                onEdit={(apply) => session.current?.edit({ pattern: pat, track: sel, apply })}
+                onAudition={(n) => audition(sel, n)} onUndo={() => session.current?.undo()} />
+            ) : (<>
             <div className="steps" role="grid" aria-label={`Pas de ${TRACK_LABELS[sel]}`}>
               {Array.from({ length: 16 }, (_, s) => {
                 const notes = project.notes(pat, sel, s);
@@ -231,6 +287,8 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
                 );
               })}
             </div>
+
+            </>)}
 
             <h3>patterns du projet</h3>
             <div className="patterns">

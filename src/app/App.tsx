@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { droppedFiles } from '../library/drag';
 import {
-  type Doc, FakeOpz, Opz, PLUGS, SLOTS, VirtualTransport, defaultFiles, dumps, loads, utf8,
+  type Doc, FakeOpz, Opz, PLUGS, SLOTS, VirtualTransport, defaultFiles, dumps, loads, project as proj, utf8,
 } from '../vendor/opz-core/index.ts';
 import { type BatchStep, type Change, type SentPacks, changeKey, planBatch, pushBatch } from '../live/batch';
 
@@ -624,5 +624,22 @@ function demoFiles() {
   slots.tracks.sort((a: Doc, b: Doc) => a.index - b.index);
   f.set(PLUGS, utf8(dumps(plugs)));
   f.set(SLOTS, utf8(dumps(slots)));
+  f.set(proj.projectPath(9), demoProject().toBytes());
   return f;
+}
+
+/** Le projet 9 de la démo : un pattern 3 avec un beat, une basse et une mélodie, pour l'écran. */
+function demoProject() {
+  const p = new proj.Project();
+  const pat = 2, U = proj.STEP_UNITS;
+  proj.writeRhythm(p, pat, 0, proj.euclid(4, 16), 53, 110);
+  proj.writeRhythm(p, pat, 1, proj.euclid(2, 16, 4), 53, 100);
+  for (let s = 0; s < 16; s += 2) p.setNotes(pat, 2, s, [{ note: 58, velocity: s % 4 ? 60 : 90, duration: U / 2 }]);
+  const bass = [[0, 36, 2], [3, 36, 1], [6, 39, 2], [10, 43, 1], [12, 41, 3]] as const;
+  for (const [s, n, d] of bass) p.setNotes(pat, 4, s, [{ note: n, velocity: 100, duration: d * U }]);
+  const lead = [[0, 72, 1], [2, 75, 1], [4, 79, 2], [7, 77, 1], [8, 75, 2], [11, 74, 1], [12, 72, 4]] as const;
+  for (const [s, n, d] of lead) p.setNotes(pat, 5, s, [{ note: n, velocity: 70 + s * 3, duration: d * U, micro: s === 7 ? 4 : 0 }]);
+  p.setNotes(pat, 7, 0, [60, 63, 67, 70].map((note) => ({ note, velocity: 80, duration: 8 * U })));
+  p.setNotes(pat, 7, 8, [58, 62, 65, 69].map((note) => ({ note, velocity: 80, duration: 8 * U })));
+  return p;
 }
