@@ -435,3 +435,5 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 
 .disc.scratch { cursor: grab; touch-action: none; user-select: none; }
 .disc.scratch:active { cursor: grabbing; }
+.inertia { display: flex; flex-direction: column; gap: 4px; }
+.inertia input[type=range] { width: 110px; }

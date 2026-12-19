@@ -21,10 +21,10 @@ const RPS = 100 / 3 / 60; // 33 ⅓ tours par minute
 const WORKLET = `class R extends AudioWorkletProcessor{process(i){const x=i[0];if(x&&x.length){const n=x[0].length,m=new Float32Array(n);for(const c of x)for(let k=0;k<n;k++)m[k]+=c[k]/x.length;this.port.postMessage(m,[m.buffer]);}return true}}registerProcessor('samplez-rec',R);`
 // Lecteur « vinyle » : lit le son à n'importe quelle vitesse, en avant comme en arrière (scratch). La vitesse suit sa
 // cible en douceur (~20 ms), comme un disque qui a de l'inertie. Il renvoie sa position pour le disque et la tête.
-  + `class V extends AudioWorkletProcessor{constructor(){super();this.b=null;this.p=0;this.r=0;this.t=0;this.loop=true;this.k=0;this.end=false;`
-  + `this.port.onmessage=(e)=>{const d=e.data;if(d.buf){this.b=d.buf;this.end=false}if(d.pos!==undefined)this.p=d.pos;if(d.rate!==undefined)this.r=d.rate;if(d.target!==undefined)this.t=d.target;if(d.loop!==undefined)this.loop=d.loop;if(d.target>0)this.end=false}}`
+  + `class V extends AudioWorkletProcessor{constructor(){super();this.b=null;this.p=0;this.r=0;this.t=0;this.loop=true;this.k=0;this.end=false;this.ramp=0;`
+  + `this.port.onmessage=(e)=>{const d=e.data;if(d.buf){this.b=d.buf;this.end=false}if(d.pos!==undefined)this.p=d.pos;if(d.rate!==undefined)this.r=d.rate;if(d.target!==undefined){this.t=d.target;this.ramp=d.ramp>0?(this.t-this.r)/(d.ramp*sampleRate):0}if(d.loop!==undefined)this.loop=d.loop;if(d.target>0)this.end=false}}`
   + `process(_,o){const out=o[0][0],b=this.b;if(!b||!out)return true;const L=b.length;`
-  + `for(let i=0;i<out.length;i++){this.r+=(this.t-this.r)*0.0012;let p=this.p;`
+  + `for(let i=0;i<out.length;i++){if(this.ramp){this.r+=this.ramp;if((this.ramp>0&&this.r>=this.t)||(this.ramp<0&&this.r<=this.t)){this.r=this.t;this.ramp=0}}else this.r+=(this.t-this.r)*0.0012;let p=this.p;`
   + `if(this.loop){p=((p%L)+L)%L}else if(p<0||p>L-1){out[i]=0;if(p>L-1&&this.t>0&&!this.end){this.end=true;this.port.postMessage({end:true})}this.p=Math.max(-1,Math.min(L,p+this.r));continue}`
   + `const k=Math.floor(p),f=p-k,a=b[k],c=b[k+1<L?k+1:(this.loop?0:k)];out[i]=a+(c-a)*f;this.p=p+this.r}`
   + `if(++this.k%4===0)this.port.postMessage({pos:this.p,rate:this.r});return true}}registerProcessor('samplez-vinyl',V);`;
@@ -47,6 +47,11 @@ export function Sampler({ onToKit, onToSynth }: Props) {
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** Effet platine : démarrage et arrêt progressifs (secondes). */
+  const [inertia, setInertia] = useState<{ on: boolean; stop: number; start: number }>(() => {
+    try { return { on: true, stop: 0.6, start: 0.35, ...JSON.parse(localStorage.getItem('samplez-inertia') ?? '{}') }; } catch { return { on: true, stop: 0.6, start: 0.35 }; }
+  });
+  useEffect(() => { localStorage.setItem('samplez-inertia', JSON.stringify(inertia)); }, [inertia]);
   const [note, setNote] = useState<string | null>(null);
 
   const ctx = useRef<AudioContext | null>(null);
@@ -219,11 +224,23 @@ export function Sampler({ onToKit, onToSynth }: Props) {
 
   const send = (m: Record<string, unknown>) => vinyl.current?.port.postMessage(m);
 
+  const stopTimer = useRef<number | null>(null);
+
+  /** Arrêt net (changement d'onglet, envoi vers le kit) : pas d'effet. */
   function stopPlayback() {
+    if (stopTimer.current) { clearTimeout(stopTimer.current); stopTimer.current = null; }
     send({ target: 0, rate: 0 });
     player.current = null;
     setPlaying(false);
   }
+
+  /** Le bouton stop : avec l'effet platine, le disque ralentit jusqu'à l'arrêt et le son descend avec lui. */
+  const stopButton = () => {
+    if (!inertia.on) { stopPlayback(); return; }
+    send({ target: 0, ramp: inertia.stop });
+    if (stopTimer.current) clearTimeout(stopTimer.current);
+    stopTimer.current = window.setTimeout(() => { stopTimer.current = null; player.current = null; setPlaying(false); }, inertia.stop * 1000 + 30);
+  };
 
   const play = async () => {
     if (!audio) return;
@@ -231,7 +248,12 @@ export function Sampler({ onToKit, onToSynth }: Props) {
     const len = selRef.current[1] - selRef.current[0];
     // Au bout (sans boucle) on repart du début ; sinon on repart d'où le disque a été laissé.
     const from = playPos.current >= len - 1 || playPos.current < 0 ? 0 : playPos.current;
-    v.port.postMessage({ loop: loopRef.current, pos: from, rate: rateOf(pitchRef.current), target: rateOf(pitchRef.current) });
+    if (stopTimer.current) { clearTimeout(stopTimer.current); stopTimer.current = null; }
+    const r = rateOf(pitchRef.current);
+    // Effet platine : le disque repart de sa vitesse actuelle (0 s'il était arrêté) jusqu'à la vitesse voulue.
+    v.port.postMessage(inertia.on
+      ? { loop: loopRef.current, ...(player.current ? {} : { pos: from, rate: 0 }), target: r, ramp: inertia.start }
+      : { loop: loopRef.current, pos: from, rate: r, target: r });
     player.current = v as unknown as AudioBufferSourceNode;
     setPlaying(true);
   };
@@ -434,9 +456,20 @@ export function Sampler({ onToKit, onToSynth }: Props) {
               ? <button type="button" className="btn primary rec on" onClick={stopRecording}>■ arrêter · {fmt(recSeconds)}</button>
               : <button type="button" className="btn primary rec" disabled={status !== 'armed'} onClick={startRecording}>● enregistrer</button>}
             {playing
-              ? <button type="button" className="btn" onClick={stopPlayback}>■ stop</button>
+              ? <button type="button" className="btn" onClick={stopButton}>■ stop</button>
               : <button type="button" className="btn" disabled={!audio || status === 'rec'} onClick={() => void play()}>▶ jouer</button>}
             <label className="check"><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} /> en boucle</label>
+          </div>
+          <div className="inertia">
+            <label className="check"><input type="checkbox" checked={inertia.on} onChange={(e) => setInertia({ ...inertia, on: e.target.checked })} /> effet platine (démarrage et arrêt progressifs)</label>
+            {inertia.on && (
+              <label className="field-inline">inertie
+                <input type="range" min={0.1} max={2} step={0.05} value={inertia.stop}
+                  aria-valuetext={`arrêt en ${inertia.stop.toFixed(2)} s`}
+                  onChange={(e) => { const v = Number(e.target.value); setInertia({ ...inertia, stop: v, start: Math.max(0.08, v * 0.55) }); }} />
+                <span className="label">{inertia.stop.toFixed(1).replace('.', ',')} s</span>
+              </label>
+            )}
           </div>
           {status !== 'off' && (
             <div className="meter-in" aria-label="Niveau d’entrée">
