@@ -208,7 +208,9 @@ export class ScreenSession {
           break;
         case 0x07:
           if (f.payload.length === 20) {
-            const pattern = f.payload[17]!, project = f.payload[19]!;
+            // Octet 17 : l'adresse du pattern en cours (projet × 16 + pattern), pas le pattern seul (patterns.md §5).
+            const pattern = f.payload[17]! & 0x0f, project = f.payload[19]!;
+            if (project > 9) break;
             if (pattern !== this.state.pattern || project !== this.state.project) this.emit({ pattern, project });
           }
           break;

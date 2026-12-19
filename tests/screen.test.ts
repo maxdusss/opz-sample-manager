@@ -64,4 +64,16 @@ describe('écran OP-Z', () => {
     expect(frames.length).toBeGreaterThan(0);
     expect(MAX_UPLOAD).toBe(65504);
   });
+
+  it('lit le pattern en cours dans l’adresse de `$07` (projet × 16 + pattern)', async () => {
+    const dev = new FakeOpz(defaultFiles());
+    const t = new VirtualTransport(dev);
+    // une session neuve : l'OP-Z envoie `$07` au premier hello, comme sur l'appareil quand l'écran ouvre la session
+    const s = new ScreenSession(t, () => {}, () => {}, () => t.clock() * 1000, () => new Promise((r) => setTimeout(r, 0)));
+    s.start();
+    await runUntil(s, () => s.state.bank !== null && s.state.pattern !== null, 4000);
+    expect(s.state.pattern).toBe(2);
+    expect(s.state.project).toBe(8);
+    await s.stop();
+  });
 });

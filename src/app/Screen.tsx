@@ -115,7 +115,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
 
   // -- le projet lu ------------------------------------------------------------------------------------------------
   const project = useMemo(() => (state?.bank ? new proj.Project(undefined, state.bank) : null), [state?.bank]);
-  const pat = state?.pattern ?? (state?.address != null ? state.address & 0x0f : 0);
+  const pat = (state?.pattern ?? (state?.address != null ? state.address : 0)) & 0x0f;
   const plugName = useMemo(() => {
     const m = new Map<number, string>();
     for (const p of plugs?.plugs ?? []) m.set(Number(p.id), p.samples ? base(p.samples) : p.engine ? base(p.engine) : `#${p.id}`);
