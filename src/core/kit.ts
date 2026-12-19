@@ -1,5 +1,6 @@
 // Construction et vérification de kits drum et de samples synth.
 
+import { type SynthSettings, synthKnobs } from './synth';
 import { type AifFile } from './aif';
 import {
   DRUM_MAX_FRAMES, DRUM_SLICES, MARKER_PER_FRAME, SAMPLE_RATE, SYNTH_MAX_FRAMES,
@@ -35,11 +36,17 @@ export function buildDrumKit(slices: Int16Array[], name: string, opts: { pitch?:
   return { samples, meta };
 }
 
-export function buildSynthSample(samples: Int16Array, name: string, baseFreq: number): BuiltSample {
+/**
+ * Un sample synth : le fichier contient exactement le son à jouer. Les knobs le font jouer du début à la fin
+ * (les valeurs par défaut d'un son enregistré sur l'OP-Z commençaient à 0,12 s), avec la boucle et le gain voulus.
+ */
+export function buildSynthSample(samples: Int16Array, name: string, baseFreq: number, settings: SynthSettings = { loop: null, gainDb: 0 }): BuiltSample {
   if (samples.length > SYNTH_MAX_FRAMES) {
     throw new Error(`Sample de ${(samples.length / SAMPLE_RATE).toFixed(2)} s : 6 s au maximum`);
   }
-  return { samples, meta: defaultSynthMeta(name, baseFreq) };
+  const meta = defaultSynthMeta(name, baseFreq);
+  meta.knobs = synthKnobs(samples.length, settings);
+  return { samples, meta };
 }
 
 export interface Problem {

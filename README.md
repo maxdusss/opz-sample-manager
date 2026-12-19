@@ -133,3 +133,16 @@ Onglet **sampler** : enregistrer ce qui joue, comme sur une platine.
 - **Garder** : → découper dans le kit (première touche libre, éditeur de découpe ouvert), → synth (piste et slot, ×2 possible, ajouté au push), ou .wav.
 
 Les samples de morceaux commerciaux doivent être libérés pour une sortie officielle.
+
+## Synth
+
+Onglet **synth** : préparer un sample synth (bass, lead, arp, chord).
+
+- **Ouvrir** un son (fichier, glisser depuis le Finder ou la bibliothèque, « → ouvrir dans synth » du sampler) ou un sample synth OP-1 pour le modifier (ses réglages sont relus).
+- **Début, fin et boucle** : poignées sur la forme d’onde, zoom, limite de 6 s (12 s en ×2). La boucle tourne tant que la note est tenue ; fondu de boucle cuit dans le son, calage sur les passages par zéro.
+- **Note de base** détectée automatiquement (note + cents), modifiable ; « Do 4 » garde la hauteur d’origine sur Do.
+- **Son** : volume (réglage du fichier), normalisation, ×2, inversion.
+- **Jouer** : clavier à l’écran ou de l’ordinateur (A W S E D F T G Y H U J K…, Z / X pour l’octave), comme sur l’OP-Z : relâcher la note arrête la boucle.
+- **Garder** : ajouter au push (piste et slot) ou exporter le .aif.
+
+Correctif : les samples synth envoyés avant gardaient les réglages par défaut d’un son enregistré sur l’OP-Z, qui font commencer la lecture à 0,12 s. Ils jouent maintenant depuis le début.

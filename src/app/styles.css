@@ -242,3 +242,37 @@ input[type=range] { accent-color: #000; }
 .out { border: 1px solid var(--ink); padding: 16px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .out p { margin: 0; }
 .field-inline { display: inline-flex; gap: 8px; align-items: center; }
+
+/* -- synth ------------------------------------------------------------------------------------------------------ */
+.synth { display: flex; flex-direction: column; gap: 24px; }
+.synth h1 { font-size: 56px; }
+.synth select, .synth input:not([type]) { min-height: 44px; border: 1px solid var(--ink); background: var(--paper); font: inherit; padding: 0 10px; }
+.synth-editor { display: flex; flex-direction: column; gap: 8px; }
+.synth-canvas { width: 100%; height: 180px; border: 1px solid var(--ink); display: block; touch-action: none; }
+.synth-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.synth-keys { display: flex; flex-direction: column; gap: 10px; }
+.synth-keys h3 { font-family: var(--cond); font-size: 22px; font-weight: 600; margin: 0; }
+.piano { position: relative; display: flex; height: 150px; user-select: none; touch-action: none; }
+.pk { position: relative; border: 1px solid var(--ink); background: var(--paper); padding: 0; font: inherit; cursor: pointer; }
+.pk.white { flex: 1 1 0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; }
+.pk.white + .pk.white { border-left: 0; }
+.pk.black { width: 3.2%; margin: 0 -1.6%; height: 60%; z-index: 1; background: var(--ink); color: var(--paper); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; font-size: 11px; }
+.pk span { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; }
+.pk em { font-style: normal; font-size: 11px; color: var(--quiet); }
+.pk.root { box-shadow: inset 0 -6px 0 var(--ink); }
+.pk.black.root { box-shadow: inset 0 -6px 0 #fff; }
+.pk.on { background: #cfcfcf; } .pk.black.on { background: #555; }
+
+/* -- navigateur en colonne : rien ne déborde sur le contenu à droite ------------------------------------------- */
+.workspace.lib-side > .lib-pane, .workspace.lib-side > .content { min-width: 0; }
+.workspace.lib-side > .lib-pane { overflow: hidden; }
+.library.side { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.library.side .lib-main, .library.side .lib-sources, .library.side .lib-group, .library.side .lib-preview { min-width: 0; max-width: 100%; }
+.library.side .lib-search input[type=search] { flex: 1 1 100%; min-width: 0; }
+.library.side .lib-places li .link { min-width: 0; }
+.library.side .lib-info { flex-wrap: wrap; }
+.library.side .lib-what { flex: 1 1 100%; }
+.library.side .lib-actions { flex-wrap: nowrap; width: 100%; justify-content: flex-start; }
+.library.side .lib-actions .btn { flex: 1 1 auto; white-space: nowrap; }
+.library.side .lib-status { flex-wrap: wrap; }
+.library.side .lib-row .ext { display: none; }

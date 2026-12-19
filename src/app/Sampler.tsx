@@ -1,20 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RPM_33_TO_45, encodeWav, rateOf, toInt16, trimBounds, varispeed } from '../core/varispeed';
-import { SYNTH_MAX_FRAMES } from '../core/op1meta';
-import { decodeMono44k, prepareSynthSamples } from './audio';
+import { decodeMono44k } from './audio';
 import { droppedFiles } from '../library/drag';
 import { download } from './backups';
-import type { KitTarget } from './KitBuilder';
 
 interface Props {
-  connected: boolean;
-  busy: boolean;
-  /** Slots où un sample synth peut aller (pistes 4 à 7). */
-  synthTargets: (track: number) => KitTarget[];
   /** Ouvrir le son dans l'éditeur de découpe du kit builder. */
   onToKit: (name: string, x: Int16Array) => void;
-  /** Ajouter un sample synth aux modifications en attente. */
-  onToSynth: (prepared: { data: Uint8Array; name: string; notes: string[] }, track: number, slot: number) => void;
+  /** Ouvrir le son dans l'éditeur synth (note de base, boucle). */
+  onToSynth: (name: string, x: Int16Array) => void;
 }
 
 const RATE = 44100;
@@ -29,7 +23,7 @@ const fmt = (s: number) => `${s.toFixed(2).replace('.', ',')} s`;
 const semis = (p: number) => `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(2).replace('.', ',')}`;
 const stamp = () => { const d = new Date(); return `sample ${String(d.getHours()).padStart(2, '0')}h${String(d.getMinutes()).padStart(2, '0')}`; };
 
-export function Sampler({ connected, busy, synthTargets, onToKit, onToSynth }: Props) {
+export function Sampler({ onToKit, onToSynth }: Props) {
   const [status, setStatus] = useState<'off' | 'armed' | 'rec'>('off');
   const [sourceKind, setSourceKind] = useState<'tab' | 'input' | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -44,9 +38,6 @@ export function Sampler({ connected, busy, synthTargets, onToKit, onToSynth }: P
   const [loop, setLoop] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [synthTrack, setSynthTrack] = useState(5);
-  const [synthSlot, setSynthSlot] = useState<number | null>(null);
-  const [x2, setX2] = useState(false);
 
   const ctx = useRef<AudioContext | null>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -305,14 +296,6 @@ export function Sampler({ connected, busy, synthTargets, onToKit, onToSynth }: P
   const selLen = Math.max(0, sel[1] - sel[0]);
   const outSeconds = selLen / rate / RATE;
   const result = () => toInt16(varispeed(audio!.subarray(sel[0], sel[1]), rate));
-  const synthMax = (x2 ? 2 : 1) * SYNTH_MAX_FRAMES / RATE;
-  const targets = connected ? synthTargets(synthTrack) : [];
-  useEffect(() => { setSynthSlot(null); }, [synthTrack]);
-
-  const toSynth = () => {
-    if (!audio || synthSlot === null) return;
-    onToSynth(prepareSynthSamples(result(), name || 'sample', { x2 }), synthTrack, synthSlot);
-  };
 
   const label = `${semis(pitch)} demi-tons · ×${rate.toFixed(2).replace('.', ',')}`;
 
@@ -440,19 +423,8 @@ export function Sampler({ connected, busy, synthTargets, onToKit, onToSynth }: P
             </div>
             <div className="out">
               <h3>synth</h3>
-              <div className="row wrap" style={{ justifyContent: 'flex-start' }}>
-                <select aria-label="Piste synth" value={synthTrack} onChange={(e) => setSynthTrack(Number(e.target.value))}>
-                  {SYNTH_TRACKS.map(([t, l]) => <option key={t} value={t}>{l}</option>)}
-                </select>
-                <select aria-label="Slot" value={synthSlot ?? ''} disabled={!connected} onChange={(e) => setSynthSlot(e.target.value ? Number(e.target.value) : null)}>
-                  <option value="">slot…</option>
-                  {targets.map((t) => <option key={t.slot} value={t.slot}>{t.slot} · {t.label}</option>)}
-                </select>
-              </div>
-              <label className="check"><input type="checkbox" checked={x2} onChange={(e) => setX2(e.target.checked)} /> vitesse ×2 : jusqu’à 12 s, rejoué une octave plus bas</label>
-              {outSeconds > synthMax && <p className="label">⚠ {fmt(outSeconds)} : seules les {synthMax} premières secondes seront gardées.</p>}
-              <button type="button" className="btn primary" disabled={!connected || synthSlot === null || busy} onClick={toSynth}>ajouter au push</button>
-              {!connected && <p className="label">Connecte l’OP-Z (onglet appareil) pour choisir un slot.</p>}
+              <p className="label">Ouvre la sélection dans l’éditeur synth : note de base détectée, boucle, clavier pour l’essayer.</p>
+              <button type="button" className="btn primary" onClick={() => onToSynth(name || 'sample', result())}>→ ouvrir dans synth</button>
             </div>
             <div className="out">
               <h3>fichier</h3>

@@ -13,6 +13,7 @@ import { KitBuilder, type KitTarget } from './KitBuilder';
 import { BackupPanel } from './BackupPanel';
 import { Library } from './Library';
 import { Sampler } from './Sampler';
+import { Synth } from './Synth';
 
 type Conn = 'off' | 'connecting' | 'live' | 'demo';
 
@@ -27,8 +28,9 @@ interface Ask { summary: string; warnings: string[]; notes: string[]; resolve: (
 
 export function App() {
   const [conn, setConn] = useState<Conn>('off');
-  const [tab, setTab] = useState<'appareil' | 'kits' | 'sampler' | 'bibliothèque'>('appareil');
+  const [tab, setTab] = useState<'appareil' | 'kits' | 'sampler' | 'synth' | 'bibliothèque'>('appareil');
   const [kitSlice, setKitSlice] = useState<{ name: string; x: Int16Array; nonce: number } | null>(null);
+  const [synthIn, setSynthIn] = useState<{ name: string; x: Int16Array; nonce: number } | null>(null);
   const [browser, setBrowser] = useState(() => localStorage.getItem('samplez-browser') === '1');
   const [incoming, setIncoming] = useState<{ files: File[]; nonce: number } | null>(null);
   useEffect(() => { localStorage.setItem('samplez-browser', browser ? '1' : '0'); }, [browser]);
@@ -232,7 +234,7 @@ export function App() {
           <button type="button" className="tab" aria-current={tab === 'appareil' ? 'page' : undefined} onClick={() => setTab('appareil')}>appareil</button>
           <button type="button" className="tab" aria-current={tab === 'kits' ? 'page' : undefined} onClick={() => setTab('kits')}>kits</button>
           <button type="button" className="tab" aria-current={tab === 'sampler' ? 'page' : undefined} onClick={() => setTab('sampler')}>sampler</button>
-          <span className="tab muted" title="bientôt">synth</span>
+          <button type="button" className="tab" aria-current={tab === 'synth' ? 'page' : undefined} onClick={() => setTab('synth')}>synth</button>
           <button type="button" className="tab" aria-current={tab === 'bibliothèque' ? 'page' : undefined} onClick={() => setTab('bibliothèque')}>bibliothèque</button>
           {tab !== 'bibliothèque' && (
             <button type="button" className="chip browser-toggle" aria-pressed={browser} onClick={() => setBrowser((b) => !b)}
@@ -267,11 +269,17 @@ export function App() {
 
       {(
         <div className="layout" hidden={tab !== 'sampler'}>
-          <Sampler connected={!!plugs && !!slots} busy={!!busy}
-            synthTargets={(t) => (plugs && slots ? slotGrid(plugs, slots, t) : []).filter((s) => s.kind !== 'custom')
-              .map((s) => ({ track: t, slot: s.slot, label: s.kind === 'empty' ? 'vide' : `remplacer ${s.name}` }))}
+          <Sampler
             onToKit={(name, x) => { setKitSlice({ name, x, nonce: Date.now() }); setTab('kits'); }}
-            onToSynth={(p, t, slot) => void sendPrepared(p, t, slot)} />
+            onToSynth={(name, x) => { setSynthIn({ name, x, nonce: Date.now() }); setTab('synth'); }} />
+        </div>
+      )}
+      {(
+        <div className="layout" hidden={tab !== 'synth'}>
+          <Synth active={tab === 'synth'} connected={!!plugs && !!slots} busy={!!busy} incoming={synthIn}
+            targets={(t) => (plugs && slots ? slotGrid(plugs, slots, t) : []).filter((s) => s.kind !== 'custom')
+              .map((s) => ({ track: t, slot: s.slot, label: s.kind === 'empty' ? 'vide' : `remplacer ${s.name}` }))}
+            onStage={(p, t, slot) => void sendPrepared(p, t, slot)} />
         </div>
       )}
 
