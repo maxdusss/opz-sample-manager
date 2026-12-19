@@ -16,7 +16,9 @@ import {
 
 export type Change =
   | { kind: 'put'; track: number; slot: number; data: Uint8Array; name: string; notes?: string[] }
-  | { kind: 'clear'; track: number; slot: number };
+  | { kind: 'clear'; track: number; slot: number }
+  /** Remettre dans un slot un son déjà installé (la réserve) : rien à envoyer. */
+  | { kind: 'assign'; track: number; slot: number; plugId: number; name: string };
 
 export const changeKey = (c: { track: number; slot: number }) => `${c.track}:${c.slot}`;
 
@@ -100,7 +102,19 @@ export function planBatch(plugs: Doc, slots: Doc, changes: Change[], sent: SentP
     items.push(item);
     if (kind === 'locked') { item.errors.push(`${TRACK_LABELS[track]} ${slot} : moteur tiers (zoon), verrouillé`); continue; }
 
-    if (change.kind === 'clear') {
+    if (change.kind === 'assign') {
+      const plug = (plugs.plugs ?? []).find((p: Doc) => Number(p.id) === change.plugId);
+      const engine = String(plug?.engine ?? '');
+      item.name = change.name;
+      if (!plug || !plug.samples) { item.errors.push(`le son ${change.plugId} n’est plus installé`); continue; }
+      if (engine.includes('synthsampler') ? track < 4 || track > 7 : track > 3) {
+        item.errors.push(`« ${change.name} » ne se joue pas sur ${TRACK_LABELS[track]}`);
+        continue;
+      }
+      if (Number(entry?.id) === change.plugId) { item.warnings.push('déjà dans ce slot'); item.reuse = change.plugId; continue; }
+      working = assign(working, track, slot, change.plugId);
+      item.reuse = change.plugId;
+    } else if (change.kind === 'clear') {
       if (!entry) { item.warnings.push('déjà vide'); continue; }
       const next = clone(working);
       const tr = (next.tracks ?? []).find((t: Doc) => t.index === track);
@@ -219,7 +233,7 @@ export async function pushBatch(
   // Un son réutilisé dont l'original prévu dans ce push a échoué : il échoue aussi.
   const failedPaths = new Set(puts.filter((i) => !landed.has(i)).map((i) => i.plan!.path));
   const kept = ready.filter((i) => {
-    if (i.change.kind === 'clear' || landed.has(i)) return true;
+    if (i.change.kind === 'clear' || i.change.kind === 'assign' || landed.has(i)) return true;
     if (i.reuse === undefined) return false;
     let path = '';
     try { path = packPath(i.name!); } catch { /* */ }

@@ -67,3 +67,23 @@ export function counts(plugs: Doc) {
     plugs: all.length,
   };
 }
+
+export interface ReserveItem { plugId: number; name: string; kind: Kind; group: 'drums' | 'synths'; samples: string }
+
+/**
+ * La réserve : les sons installés (avec un fichier de son) qui ne sont dans aucun slot. Les moteurs sans fichier
+ * (TE, zoon) n'y sont pas : on ne sait pas sur quelles pistes ils peuvent aller.
+ */
+export function reserve(plugs: Doc, slots: Doc): ReserveItem[] {
+  const used = new Set<number>();
+  for (const t of slots.tracks ?? []) for (const p of t.packs ?? []) used.add(Number(p.id));
+  return (plugs.plugs ?? [])
+    .filter((p: Doc) => p.samples && !used.has(Number(p.id)))
+    .map((p: Doc) => {
+      const engine = String(p.engine ?? '');
+      const group = engine.includes('synthsampler') ? 'synths' : engine.includes('sampleplayer') ? 'drums' : null;
+      return group && { plugId: Number(p.id), name: base(p.samples).replace(/^opzk_/, ''), kind: classify(p), group, samples: p.samples };
+    })
+    .filter((x: ReserveItem | null): x is ReserveItem => !!x)
+    .sort((a: ReserveItem, b: ReserveItem) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
+}

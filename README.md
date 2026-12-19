@@ -148,3 +148,7 @@ Onglet **synth** : préparer un sample synth (bass, lead, arp, chord).
 - **Garder** : ajouter au push (piste et slot) ou exporter le .aif.
 
 Correctif : les samples synth envoyés avant gardaient les réglages par défaut d’un son enregistré sur l’OP-Z, qui font commencer la lecture à 0,12 s. Ils jouent maintenant depuis le début.
+
+## Réserve
+
+Dans l’onglet appareil, sous les slots : les sons installés sur l’OP-Z qui ne sont dans aucun slot (sons d’usine remplacés ou vidés, samples perso sortis d’un slot), filtrés selon la piste (sons de kit pour kick à sample, sons synth pour bass à chord). Clique sur un son pour le mettre dans le slot sélectionné, ou glisse-le sur un slot : il s’ajoute aux modifications en attente et revient au prochain push, sans rien renvoyer. Un sample perso hors slot est effacé par l’OP-Z au prochain content mode : la réserve le signale. Les moteurs sans fichier de son (TE, zoon) n’y figurent pas.

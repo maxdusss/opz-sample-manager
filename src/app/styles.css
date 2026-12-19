@@ -276,3 +276,16 @@ input[type=range] { accent-color: #000; }
 .library.side .lib-actions .btn { flex: 1 1 auto; white-space: nowrap; }
 .library.side .lib-status { flex-wrap: wrap; }
 .library.side .lib-row .ext { display: none; }
+
+/* -- réserve ---------------------------------------------------------------------------------------------------- */
+.reserve h2 { font-size: 32px; }
+.reserve-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+.reserve-item { width: 100%; min-height: 72px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 2px;
+  padding: 8px 10px; border: 1px solid var(--ink); background: var(--paper); text-align: left; cursor: grab; font: inherit; }
+.reserve-item:hover:not(:disabled), .reserve-item:focus-visible { background: var(--ink); color: var(--paper); }
+.reserve-item .kind { font-size: 12px; opacity: .75; }
+.reserve-item .name { font-family: var(--cond); font-size: 16px; font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reserve-item .go { font-size: 12px; opacity: 0; }
+.reserve-item:hover .go, .reserve-item:focus-visible .go { opacity: 1; }
+.reserve-item.pending { border-style: dashed; border-width: 2px; }
+.reserve-item:disabled { cursor: not-allowed; opacity: .5; }

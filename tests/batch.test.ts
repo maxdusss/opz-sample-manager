@@ -145,3 +145,30 @@ describe('même son sur plusieurs pistes', () => {
     expect(p.items[0]!.name).toBe('kit-2');
   });
 });
+
+import { reserve } from '../src/app/model';
+
+describe('réserve', () => {
+  it('son d’usine vidé → réserve → remis dans un autre slot, sans renvoi', async () => {
+    const id = at(0, 1);
+    await pushBatch(opz, [{ kind: 'clear', track: 0, slot: 1 }]);
+    const r = reserve(plugs(), slots());
+    expect(r.map((x) => x.plugId)).toContain(id);
+    const item = r.find((x) => x.plugId === id)!;
+    expect(item).toMatchObject({ kind: 'factory', group: 'drums' });
+    const writes: string[] = [];
+    const push = opz.push.bind(opz);
+    opz.push = async (f, rm) => { writes.push(...f.map(([p]) => p)); return push(f, rm); };
+    const res = await pushBatch(opz, [{ kind: 'assign', track: 0, slot: 3, plugId: id, name: item.name }]);
+    expect(res.ok).toBe(true);
+    expect(at(0, 3)).toBe(id);
+    expect(writes).toEqual([SLOTS]);
+    expect(reserve(plugs(), slots()).map((x) => x.plugId)).not.toContain(id);
+  });
+
+  it('un son de kit ne va pas sur une piste synth', () => {
+    const id = at(0, 1);
+    const p = planBatch(plugs(), slots(), [{ kind: 'assign', track: 5, slot: 9, plugId: id, name: 'kicks' }]);
+    expect(p.items[0]!.errors[0]).toMatch(/ne se joue pas sur lead/);
+  });
+});

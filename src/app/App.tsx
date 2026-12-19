@@ -8,13 +8,15 @@ import { type BatchStep, type Change, type SentPacks, changeKey, planBatch, push
 /** Empreintes des sons envoyés (chemin → crc32), gardées dans ce navigateur : un son du même nom et du même
  *  contenu est réutilisé au lieu d'être renvoyé. */
 const SENT_KEY = 'samplez-sent-packs';
+/** Glisser un son de la réserve sur un slot. */
+const RESERVE_DRAG = 'application/x-samplez-plug';
 const loadSent = (): SentPacks => { try { return new Map(JSON.parse(localStorage.getItem(SENT_KEY) ?? '[]')); } catch { return new Map(); } };
 const saveSent = (m: SentPacks) => { try { localStorage.setItem(SENT_KEY, JSON.stringify([...m])); } catch { /* plein */ } };
 import { WebMidiTransport } from '../live/webmidi';
 import { PART_SIZE, ProgressTransport, estimateSeconds } from '../live/progress';
 import { prepareDrum, prepareSynth } from './audio';
 import { IdbBackupStore } from './backups';
-import { KIND_LABEL, type SlotView, TRACKS, counts, slotGrid } from './model';
+import { KIND_LABEL, type SlotView, TRACKS, counts, reserve, slotGrid } from './model';
 import { KitBuilder, type KitTarget } from './KitBuilder';
 import { BackupPanel } from './BackupPanel';
 import { Library } from './Library';
@@ -160,6 +162,16 @@ export function App() {
     if (stage({ kind: 'clear', track, slot: s.slot }, `${TRACKS[track]!.label} ${s.slot}`)) setMessage(null);
   };
 
+  const fromReserve = (plugId: number, name: string, slot: number) => {
+    if (!plugs || !slots) return;
+    const target = slotGrid(plugs, slots, track).find((s) => s.slot === slot);
+    if (target?.locked) { setMessage({ kind: 'error', text: `Ce slot est verrouillé (${KIND_LABEL[target.kind]}).` }); return; }
+    setSel(slot);
+    if (stage({ kind: 'assign', track, slot, plugId, name }, `« ${name} »`)) {
+      setMessage({ kind: 'ok', text: `« ${name} » → ${TRACKS[track]!.label} ${slot} : en attente, rien à envoyer. Il sera remis au prochain « push to OP-Z ».` });
+    }
+  };
+
   const unstage = (key: string) => setPending((m) => { const n = new Map(m); n.delete(key); return n; });
 
   const push = async () => {
@@ -182,7 +194,7 @@ export function App() {
           const bytes = puts.reduce((n, i) => n + (i.change as Extract<Change, { kind: 'put' }>).data.length, 0);
           const lines = [
             ...puts.map((i) => `${TRACKS[i.change.track]!.label} ${i.change.slot} ← ${i.name}${i.before ? ' (remplace)' : ''}`),
-            ...reused.map((i) => `${TRACKS[i.change.track]!.label} ${i.change.slot} ← ${i.name} (déjà sur l’OP-Z, rien à envoyer)`),
+            ...reused.map((i) => `${TRACKS[i.change.track]!.label} ${i.change.slot} ← ${i.name} (${i.change.kind === 'assign' ? 'depuis la réserve' : 'déjà sur l’OP-Z'}, rien à envoyer)`),
             ...clears.map((i) => `${TRACKS[i.change.track]!.label} ${i.change.slot} : vidé`),
             ...(bytes ? [`envoi estimé : environ ${estimateSeconds(bytes)} s (${Math.round(bytes / 1024)} Ko)`] : []),
           ];
@@ -342,16 +354,22 @@ export function App() {
                 {grid.map((s) => { const pend = pendingAt(track, s.slot); return (
                   <button key={s.slot} type="button"
                     className={`card k-${s.kind} ${s.slot === sel ? 'sel' : ''} ${dragOver === s.slot ? 'over' : ''} ${pend ? 'pending' : ''}`}
-                    aria-label={`slot ${s.slot}, ${KIND_LABEL[s.kind]}, ${s.name}${pend ? `, en attente : ${pend.change.kind === 'put' ? pend.change.name : 'vider'}` : ''}`}
+                    aria-label={`slot ${s.slot}, ${KIND_LABEL[s.kind]}, ${s.name}${pend ? `, en attente : ${pend.change.kind === 'clear' ? 'vider' : pend.change.name}` : ''}`}
                     onClick={() => setSel(s.slot)}
                     onDragOver={(e) => { if (!s.locked) { e.preventDefault(); setDragOver(s.slot); } }}
                     onDragLeave={() => setDragOver(null)}
-                    onDrop={async (e) => { e.preventDefault(); setDragOver(null); void send(await droppedFiles(e.dataTransfer), s.slot); }}>
+                    onDrop={async (e) => {
+                      e.preventDefault();
+                      setDragOver(null);
+                      const r = e.dataTransfer.getData(RESERVE_DRAG);
+                      if (r) { const it = JSON.parse(r) as { plugId: number; name: string }; fromReserve(it.plugId, it.name, s.slot); return; }
+                      void send(await droppedFiles(e.dataTransfer), s.slot);
+                    }}>
                     <span className="card-top"><span>{s.slot}</span>{s.locked && <Lock />}</span>
                     <span className="card-bottom">
                       {pend ? <>
                         <span className="kind">en attente</span>
-                        <span className="name" title={pend.change.kind === 'put' ? pend.change.name : 'vider'}>{pend.change.kind === 'put' ? `← ${pend.change.name}` : 'à vider'}</span>
+                        <span className="name" title={pend.change.kind === 'clear' ? 'vider' : pend.change.name}>{pend.change.kind === 'clear' ? 'à vider' : `← ${pend.change.name}`}</span>
                         <span className="was" title={s.name}>{s.kind === 'empty' ? 'vide' : s.name}</span>
                       </> : <>
                         <span className="kind">{KIND_LABEL[s.kind]}</span>
@@ -368,6 +386,46 @@ export function App() {
               </div>
             </section>
 
+            <section aria-labelledby="reserve-title" className="stack reserve">
+              {(() => {
+                const group = TRACKS[track]!.group;
+                const waiting = new Set([...pending.values()].flatMap((p) => (p.change.kind === 'assign' ? [p.change.plugId] : [])));
+                const items = reserve(plugs, slots).filter((r) => r.group === group);
+                const cur = grid.find((g) => g.slot === sel);
+                return <>
+                  <div className="row wrap">
+                    <h2 id="reserve-title">réserve</h2>
+                    <span className="label">
+                      {items.length
+                        ? `${items.length} son${items.length > 1 ? 's' : ''} ${group === 'drums' ? 'de kit' : 'synth'} installé${items.length > 1 ? 's' : ''} sur l’OP-Z, dans aucun slot. Clique pour le mettre dans le slot ${sel}, ou glisse-le sur un slot.`
+                        : `Aucun son ${group === 'drums' ? 'de kit' : 'synth'} hors slot : tout ce qui est installé est dans un slot.`}
+                    </span>
+                  </div>
+                  {items.length > 0 && (
+                    <ul className="reserve-list">
+                      {items.map((r) => (
+                        <li key={r.plugId}>
+                          <button type="button" className={`reserve-item k-${r.kind} ${waiting.has(r.plugId) ? 'pending' : ''}`}
+                            draggable disabled={!!busy || !!cur?.locked}
+                            onDragStart={(e) => { e.dataTransfer.setData(RESERVE_DRAG, JSON.stringify({ plugId: r.plugId, name: r.name })); e.dataTransfer.effectAllowed = 'copy'; }}
+                            onClick={() => fromReserve(r.plugId, r.name, sel)}
+                            title={r.samples}
+                            aria-label={`${r.name}, ${KIND_LABEL[r.kind]} : mettre dans ${TRACKS[track]!.label} ${sel}`}>
+                            <span className="kind">{KIND_LABEL[r.kind]}{waiting.has(r.plugId) ? ' · en attente' : ''}</span>
+                            <span className="name">{r.name}</span>
+                            <span className="go">→ slot {sel}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {items.some((r) => r.kind === 'user') && (
+                    <p className="label">⚠ Un sample perso hors slot est effacé par l’OP-Z au prochain content mode. Remets-le dans un slot pour le garder.</p>
+                  )}
+                </>;
+              })()}
+            </section>
+
             {current && (
               <section className="detail" aria-labelledby="detail-title">
                 <div className="detail-main">
@@ -376,7 +434,7 @@ export function App() {
                   {current.samples && <p className="muted mono">{current.samples}</p>}
                   {pendingAt(track, current.slot) && (() => { const pd = pendingAt(track, current.slot)!; return (
                     <div className="pending-box">
-                      <p><strong>En attente :</strong> {pd.change.kind === 'put' ? `« ${pd.change.name} » remplacera ce slot` : 'ce slot sera vidé'} au prochain push.</p>
+                      <p><strong>En attente :</strong> {pd.change.kind === 'clear' ? 'ce slot sera vidé' : `« ${pd.change.name} » ${pd.change.kind === 'assign' ? 'revient de la réserve dans' : 'remplacera'} ce slot`} au prochain push.</p>
                       {pd.warnings.filter((w) => !/^mise à jour/.test(w)).map((w) => <p key={w} className="label">{w}</p>)}
                       <button type="button" className="btn small" disabled={!!busy} onClick={() => unstage(changeKey(pd.change))}>retirer de la liste</button>
                     </div>
