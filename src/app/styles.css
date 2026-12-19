@@ -579,3 +579,14 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .roll-grid.edit.tool-brush { cursor: cell; }
 .roll-grid.edit.tool-pencil .roll-note { cursor: pointer; }
 .roll-grid.edit.tool-brush .roll-note { cursor: cell; }
+.roll-ruler > div.edit { cursor: ew-resize; }
+.roll-loop { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--ink); pointer-events: none; }
+.roll-loop::after { content: ''; position: absolute; right: -1px; bottom: 0; width: 3px; height: 12px; background: var(--ink); }
+.roll-scale select[aria-label="Nombre de pas"], .roll-scale select[aria-label="Longueur de pas"] { min-width: 0; }
+.roll-ruler, .roll-scale { user-select: none; }
+.roll-scale { gap: 6px; flex-wrap: nowrap; overflow: hidden; }
+.roll-scale select[aria-label="Gamme"] { width: 128px; }
+.roll-scale .check { white-space: nowrap; }
+.roll-help { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roll > .roll-scale, .roll > .roll-ruler, .roll > .roll-vel-row, .roll > .roll-help { flex: 0 0 auto; }
+.roll-scale { flex-wrap: wrap; overflow: visible; }

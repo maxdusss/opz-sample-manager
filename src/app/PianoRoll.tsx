@@ -57,6 +57,11 @@ export function guessScale(notes: number[]): { root: number; scale: number } | n
 }
 
 const stored = (k: string, d: number) => { const v = Number(localStorage.getItem(k)); return localStorage.getItem(k) !== null && Number.isFinite(v) ? v : d; };
+/** Longueur de pas de la piste (octet +6) : 1 à 8 = ×1 à ×8, 9 = ×16, 10 = avance sur trig (touche 0). Lecture du
+ *  manuel (touches 1…0) et des valeurs vues dans les fichiers (1, 2, 4, 8) ; inféré, à confirmer sur l'appareil. */
+export const STEP_LENGTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+export const stepMultiplier = (raw: number) => (raw >= 1 && raw <= 8 ? raw : raw === 9 ? 16 : raw === 10 ? 0 : 1);
+export const stepLengthLabel = (raw: number) => (raw === 10 ? 'sur trig' : `×${stepMultiplier(raw)}`);
 export const noteName = (n: number) => `${NOTE[n % 12]}${Math.floor(n / 12) - 1}`;
 const keyOf = (n: RollNote) => `${n.s}:${n.note}`;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -106,7 +111,20 @@ export function writeNotes(p: proj.Project, pat: number, track: number, next: Ro
   });
 }
 
-export function PianoRoll({ project, pat, track, stepCount, playPos, editable, onEdit, onAudition, onUndo }: Props) {
+export function PianoRoll({ project, pat, track, stepCount: count, playPos, editable, onEdit, onAudition, onUndo }: Props) {
+  const [countDrag, setCountDrag] = useState<number | null>(null);
+  const stepCount = countDrag ?? count;
+  const stepLength = project.track(pat, track).step_length || 1;
+  const setTrackOpt = (o: { step_count?: number; step_length?: number }) => onEdit((p) => p.setTrack(pat, track, o));
+  /** Fin de boucle sur la règle : glisser pour changer le nombre de pas (comme la boucle d'un clip). */
+  const ruler = (e: React.PointerEvent) => {
+    if (!editable || (e.type === 'pointermove' && countDrag === null)) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const n = clamp(Math.ceil((e.clientX - r.left) / colW), 1, proj.STEPS);
+    if (e.type === 'pointerdown') (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (e.type === 'pointerup') { setCountDrag(null); if (n !== count) setTrackOpt({ step_count: n }); return; }
+    setCountDrag(n);
+  };
   const drum = track < 4;
   const hi = drum ? 76 : 127, lo = drum ? 53 : 0;
   const [root, setRoot] = useState(() => stored('samplez-roll-root', 0));
@@ -429,6 +447,15 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
             </button>
           ))}
         </span>
+        <span className="label">pas</span>
+        <select aria-label="Nombre de pas" value={count} disabled={!editable} onChange={(e) => setTrackOpt({ step_count: Number(e.target.value) })}>
+          {Array.from({ length: proj.STEPS }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+        </select>
+        <span className="label">longueur</span>
+        <select aria-label="Longueur de pas" value={stepLength} disabled={!editable} onChange={(e) => setTrackOpt({ step_length: Number(e.target.value) })}
+          title="Chaque pas dure ce multiple d’une double-croche (manuel de l’OP-Z : piste + Maj + touche 1…0)">
+          {STEP_LENGTHS.map((v) => <option key={v} value={v}>{stepLengthLabel(v)}</option>)}
+        </select>
         {!drum && (<>
           <span className="label">gamme</span>
           <select aria-label="Tonique" value={root} onChange={(e) => setRoot(Number(e.target.value))} disabled={scale < 0}>
@@ -444,13 +471,15 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
             const g = guessScale(all.length ? all : base.map((n) => n.note));
             if (g) { setRoot(g.root); setScale(g.scale); } else setMsg('pas de notes pour deviner la gamme');
           }}>deviner</button>
-          <label className="check"><input type="checkbox" checked={fold} disabled={scale < 0} onChange={(e) => setFold(e.target.checked)} /> replier sur la gamme</label>
+          <label className="check"><input type="checkbox" checked={fold} disabled={scale < 0} onChange={(e) => setFold(e.target.checked)} /> replier</label>
           {scale >= 0 && base.some((n) => !inScale(n.note, root, scale)) && <span className="label">{base.filter((n) => !inScale(n.note, root, scale)).length} note(s) hors gamme</span>}
         </>)}
       </div>
-      <div className="roll-ruler" style={{ ['--sbw' as string]: `${sbw}px` }} aria-hidden="true">
+      <div className="roll-ruler" style={{ ['--sbw' as string]: `${sbw}px` }}>
         <span />
-        <div>
+        <div className={editable ? 'edit' : ''} onPointerDown={ruler} onPointerMove={ruler} onPointerUp={ruler}
+          title={editable ? 'glisser : nombre de pas de la piste' : undefined} aria-label={`${stepCount} pas`}>
+          <b className="roll-loop" style={{ width: stepCount * colW }} />
           {Array.from({ length: proj.STEPS }, (_, s) => (
             <span key={s} className={`${s % 4 === 0 ? 'rb' : ''} ${s >= stepCount ? 'ro' : ''}`} style={{ left: s * colW, width: colW }}>{s + 1}</span>
           ))}
@@ -523,8 +552,8 @@ export function PianoRoll({ project, pat, track, stepCount, playPos, editable, o
           : selNotes.length === 1 ? `${drum ? `touche ${selNotes[0]!.note - 52}` : noteName(selNotes[0]!.note)} · pas ${selNotes[0]!.s + 1} · vélocité ${selNotes[0]!.velocity}`
             : selNotes.length > 1 ? `${selNotes.length} notes sélectionnées`
               : editable ? (tool === 'arrow' ? 'flèche : glisser dans le vide : lasso · glisser une note : déplacer (⌥ copier, ⌘ sans grille) · bord : durée · double-clic : ajouter ou effacer · ⌘D dupliquer · ⌫ effacer · ↑↓ transposer'
-                : tool === 'pencil' ? 'crayon : clic : une note · clic sur une note : l’effacer · glisser : dessiner ou effacer sur la même hauteur · bord : durée'
-                  : 'pinceau : glisser : dessiner en suivant la hauteur · partir d’une note : effacer') + ' · B : crayon/flèche · V P : flèche, pinceau'
+                : tool === 'pencil' ? 'crayon : clic : une note · clic sur une note : l’effacer · glisser : dessiner (ou effacer) sur la même hauteur'
+                  : 'pinceau : glisser : dessiner en suivant la hauteur · partir d’une note : effacer') + ' · B : crayon ↔ flèche · V flèche · P pinceau'
                 : 'lecture seule'}
       </p>
     </div>

@@ -39,8 +39,9 @@ export function bankUploadFrames(prefix: Uint8Array, project: number, transfer: 
 export interface NoteEdit { pattern: number; track: number; apply: (p: proj.Project) => void; undo?: boolean }
 
 /** Les notes d'une piste, pour vérifier que l'OP-Z a bien pris l'envoi. */
-const signature = (p: proj.Project, pattern: number, track: number) => JSON.stringify(
-  Array.from({ length: proj.STEPS }, (_, s) => p.notes(pattern, track, s).map((n) => [n.note, n.velocity, n.duration, n.micro])));
+const signature = (p: proj.Project, pattern: number, track: number) => JSON.stringify([
+  p.track(pattern, track).step_count, p.track(pattern, track).step_length,
+  Array.from({ length: proj.STEPS }, (_, s) => p.notes(pattern, track, s).map((n) => [n.note, n.velocity, n.duration, n.micro]))]);
 
 interface Snapshot { patterns: Map<number, Uint8Array>; tracks: [number, number][] }
 

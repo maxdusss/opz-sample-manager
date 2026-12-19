@@ -76,4 +76,19 @@ describe('écran OP-Z', () => {
     expect(s.state.project).toBe(8);
     await s.stop();
   });
+
+  it('change le nombre de pas et la longueur de pas d’une piste', async () => {
+    const dev = new FakeOpz(defaultFiles());
+    const t = new VirtualTransport(dev);
+    const s = new ScreenSession(t, () => {}, () => {}, () => t.clock() * 1000, () => new Promise((r) => setTimeout(r, 0)));
+    s.start();
+    await runUntil(s, () => s.state.bank !== null, 4000);
+    const pat = s.state.address! & 0x0f;
+    s.edit({ pattern: pat, track: 4, apply: (p) => p.setTrack(pat, 4, { step_count: 12, step_length: 2 }) });
+    await runUntil(s, () => s.state.writing === 'idle' && dev.banksReceived === 1, 8000);
+    expect(s.state.writeError).toBeNull();
+    const tr = dev.activeProject().track(pat, 4);
+    expect([tr.step_count, tr.step_length]).toEqual([12, 2]);
+    await s.stop();
+  });
 });

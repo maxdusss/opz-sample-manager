@@ -32,3 +32,12 @@ describe('gammes', () => {
     expect(SCALES[7]!.steps.length).toBe(5);
   });
 });
+
+describe('longueur de pas', () => {
+  it('lit l’octet de la piste', async () => {
+    const { stepMultiplier, stepLengthLabel } = await import('../src/app/PianoRoll');
+    expect([1, 2, 4, 8, 9, 10].map(stepMultiplier)).toEqual([1, 2, 4, 8, 16, 0]);
+    expect(stepLengthLabel(9)).toBe('×16');
+    expect(stepLengthLabel(10)).toBe('sur trig');
+  });
+});

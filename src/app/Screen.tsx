@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { type Doc, project as proj } from '../vendor/opz-core/index.ts';
 import { CC_PARAMS, ScreenSession, type ScreenState, type SharedPort, ccToByte } from '../live/screen';
 import { type LiveMidi, liveMidi } from '../live/webmidi';
-import { PianoRoll } from './PianoRoll';
+import { PianoRoll, stepLengthLabel, stepMultiplier } from './PianoRoll';
 
 interface Props {
   /** L'onglet est affiché : la session ne tourne que dans ce cas. */
@@ -170,7 +170,9 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
 
   const track = project?.track(pat, sel);
   const stepCount = track ? Math.max(1, Math.min(16, track.step_count || 16)) : 16;
-  const playStep = transport.playing ? Math.floor(transport.clocks / 6) % stepCount : -1;
+  // Longueur de pas : ×1 à ×8, ×16 (octet 9), déclenchée par un trig (octet 10, pas de tête de lecture).
+  const mult = track ? stepMultiplier(track.step_length) : 1;
+  const playStep = transport.playing && mult ? Math.floor(transport.clocks / 6 / mult) % stepCount : -1;
   const values = sound(sel);
   const readAgo = state?.readAt ? Math.max(0, Math.round((now - state.readAt) / 1000)) : null;
   const status = paused ? 'en pause : un échange de fichiers est en cours'
@@ -179,7 +181,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
         : state.changed ? 'modifications sur l’OP-Z : relecture…'
           : readAgo !== null ? `à jour${readAgo > 2 ? ` (lu il y a ${readAgo} s)` : ''}` : 'en attente du projet…';
   const editable = !!project && !paused && !!state?.connected;
-  const playPos = transport.playing ? (transport.clocks / 6) % stepCount : null;
+  const playPos = transport.playing && mult ? (transport.clocks / 6 / mult) % stepCount : null;
   const writeStatus = state?.writing === 'pending' ? 'notes à envoyer…' : state?.writing === 'sending' ? 'envoi des notes…'
     : state?.writing === 'checking' ? 'vérification…' : null;
 
@@ -226,7 +228,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
 
           <section className="screen-main" aria-label="Séquence">
             <div className="row seq-head">
-              <h2>{TRACK_LABELS[sel]} <span className="label">· {stepCount} pas{track && sel < 8 ? ` · ${plugName(track.plug)}` : ''}</span></h2>
+              <h2>{TRACK_LABELS[sel]} <span className="label">· {stepCount} pas{track && track.step_length > 1 ? ` · ${stepLengthLabel(track.step_length)}` : ''}{track && sel < 8 ? ` · ${plugName(track.plug)}` : ''}</span></h2>
               <button type="button" className={`btn small ${view === 'piano' ? 'on' : ''}`} aria-pressed={view === 'piano'}
                 onClick={() => setView(view === 'piano' ? 'pas' : 'piano')}>{view === 'piano' ? 'fermer le piano roll' : 'piano roll'}</button>
               {view === 'piano' && (
