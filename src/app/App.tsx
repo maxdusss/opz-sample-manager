@@ -3,7 +3,13 @@ import { droppedFiles } from '../library/drag';
 import {
   type Doc, FakeOpz, Opz, PLUGS, SLOTS, VirtualTransport, defaultFiles, dumps, loads, utf8,
 } from '../vendor/opz-core/index.ts';
-import { type BatchStep, type Change, changeKey, planBatch, pushBatch } from '../live/batch';
+import { type BatchStep, type Change, type SentPacks, changeKey, planBatch, pushBatch } from '../live/batch';
+
+/** Empreintes des sons envoyés (chemin → crc32), gardées dans ce navigateur : un son du même nom et du même
+ *  contenu est réutilisé au lieu d'être renvoyé. */
+const SENT_KEY = 'samplez-sent-packs';
+const loadSent = (): SentPacks => { try { return new Map(JSON.parse(localStorage.getItem(SENT_KEY) ?? '[]')); } catch { return new Map(); } };
+const saveSent = (m: SentPacks) => { try { localStorage.setItem(SENT_KEY, JSON.stringify([...m])); } catch { /* plein */ } };
 import { WebMidiTransport } from '../live/webmidi';
 import { PART_SIZE, ProgressTransport, estimateSeconds } from '../live/progress';
 import { prepareDrum, prepareSynth } from './audio';
@@ -127,7 +133,7 @@ export function App() {
     if (!plugs || !slots) return false;
     const key = changeKey(change);
     const others = [...pending.values()].filter((p) => changeKey(p.change) !== key).map((p) => p.change);
-    const item = planBatch(plugs, slots, [...others, change]).items.find((i) => changeKey(i.change) === key);
+    const item = planBatch(plugs, slots, [...others, change], loadSent()).items.find((i) => changeKey(i.change) === key);
     if (item?.errors.length) { setMessage({ kind: 'error', text: `${label} : ${item.errors.join(' ; ')}` }); return false; }
     setPending((m) => new Map(m).set(key, { change, label, warnings: item?.warnings ?? [] }));
     return true;
@@ -161,17 +167,22 @@ export function App() {
     setMessage(null);
     setBusy('push');
     const changes = [...pending.values()].map((p) => p.change);
-    const totalParts = changes.reduce((n, c) => n + (c.kind === 'put' ? Math.ceil(c.data.length / PART_SIZE) : 0), 0);
+    const sentPacks = loadSent();
+    let totalParts = 0;
     const started = performance.now();
     let sent = 0;
     try {
       const r = await pushBatch(opz.current, changes, {
+        sent: sentPacks,
         confirm: (plan) => {
           const puts = plan.items.filter((i) => i.plan);
+          const reused = plan.items.filter((i) => i.reuse !== undefined && !i.errors.length);
+          totalParts = puts.reduce((n, i) => n + Math.ceil((i.change as Extract<Change, { kind: 'put' }>).data.length / PART_SIZE), 0);
           const clears = plan.items.filter((i) => i.change.kind === 'clear' && !i.errors.length && i.before);
           const bytes = puts.reduce((n, i) => n + (i.change as Extract<Change, { kind: 'put' }>).data.length, 0);
           const lines = [
             ...puts.map((i) => `${TRACKS[i.change.track]!.label} ${i.change.slot} ← ${i.name}${i.before ? ' (remplace)' : ''}`),
+            ...reused.map((i) => `${TRACKS[i.change.track]!.label} ${i.change.slot} ← ${i.name} (déjà sur l’OP-Z, rien à envoyer)`),
             ...clears.map((i) => `${TRACKS[i.change.track]!.label} ${i.change.slot} : vidé`),
             ...(bytes ? [`envoi estimé : environ ${estimateSeconds(bytes)} s (${Math.round(bytes / 1024)} Ko)`] : []),
           ];
@@ -180,7 +191,8 @@ export function App() {
             ...plan.userLosses.map((id) => `⚠ le sample perso ${id} perd son slot : l’OP-Z l’effacera au prochain content mode`),
             ...plan.items.flatMap((i) => i.warnings.filter((w) => /renommé/.test(w)).map((w) => `${TRACKS[i.change.track]!.label} ${i.change.slot} : ${w}`)),
           ];
-          return confirmWith(lines)(`Push vers l’OP-Z : ${puts.length + clears.length} modification${puts.length + clears.length > 1 ? 's' : ''}`, warn);
+          const n = puts.length + reused.length + clears.length;
+          return confirmWith(lines)(`Push vers l’OP-Z : ${n} modification${n > 1 ? 's' : ''}`, warn);
         },
         onStep: (st) => {
           setPushStep(st);
@@ -193,6 +205,7 @@ export function App() {
           }
         },
       });
+      saveSent(sentPacks);
       if (r.backupId) setLastBackup(new Date().toISOString());
       setPending((m) => {
         const n = new Map(m);
@@ -208,6 +221,7 @@ export function App() {
       setMessage({ kind: 'error', text: `push interrompu : ${(e as Error).message}. Rien n’a changé dans les slots si l’erreur est arrivée avant leur écriture ; « relire » pour voir l’état.` });
       await refresh().catch(() => {});
     } finally {
+      saveSent(sentPacks);
       if (counter.current) counter.current.onPart = null;
       setProgress(null);
       setPushStep(null);

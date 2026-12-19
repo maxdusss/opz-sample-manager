@@ -106,3 +106,42 @@ describe('push groupé', () => {
     expect(dev.files.has(packPath('alpha'))).toBe(false);
   });
 });
+
+describe('même son sur plusieurs pistes', () => {
+  it('même nom, même contenu : assigné à un autre slot sans renvoi', async () => {
+    const sent = new Map<string, number>();
+    const k = kit(3);
+    await pushBatch(opz, [{ kind: 'put', track: 1, slot: 9, name: 'groove', data: k }], { sent });
+    const id = at(1, 9);
+    const writes: string[] = [];
+    const push = opz.push.bind(opz);
+    opz.push = async (f, r) => { writes.push(...f.map(([p]) => p)); return push(f, r); };
+    const r = await pushBatch(opz, [{ kind: 'put', track: 3, slot: 9, name: 'groove', data: k }], { sent });
+    expect(r.ok).toBe(true);
+    expect(at(3, 9)).toBe(id);
+    expect(at(1, 9)).toBe(id);
+    expect(writes).not.toContain(packPath('groove'));
+    expect(plugs().plugs.filter((p: Doc) => p.samples === packPath('groove'))).toHaveLength(1);
+  });
+
+  it('dans un même push : envoyé une fois, assigné deux fois', async () => {
+    const k = kit(4);
+    const plan = planBatch(plugs(), slots(), [
+      { kind: 'put', track: 1, slot: 9, name: 'duo', data: k }, { kind: 'put', track: 2, slot: 9, name: 'duo', data: k },
+    ]);
+    expect(plan.items.filter((i) => i.plan)).toHaveLength(1);
+    expect(plan.items.filter((i) => i.reuse !== undefined)).toHaveLength(1);
+    const r = await pushBatch(opz, [
+      { kind: 'put', track: 1, slot: 9, name: 'duo', data: k }, { kind: 'put', track: 2, slot: 9, name: 'duo', data: k },
+    ]);
+    expect(r.ok).toBe(true);
+    expect(at(1, 9)).toBe(at(2, 9));
+  });
+
+  it('même nom, contenu différent ou inconnu : renommé, l’autre slot garde son son', async () => {
+    const sent = new Map<string, number>();
+    await pushBatch(opz, [{ kind: 'put', track: 1, slot: 9, name: 'kit', data: kit(1) }], { sent });
+    const p = planBatch(plugs(), slots(), [{ kind: 'put', track: 2, slot: 9, name: 'kit', data: kit(2) }], sent);
+    expect(p.items[0]!.name).toBe('kit-2');
+  });
+});

@@ -122,6 +122,8 @@ Dans le panneau de découpe (mode « sur les attaques ») : **seuil** (vers la g
 
 Les envois, remplacements et suppressions ne s’écrivent plus tout de suite : ils s’ajoutent aux **modifications en attente** (slots hachurés, barre en bas de l’écran). « push to OP-Z » les applique d’un coup après confirmation : backup, chaque son envoyé et vérifié, carte des slots écrite une seule fois, relecture. Un son qui échoue reste en attente sans bloquer les autres ; si la relecture diffère, la carte des slots revient comme avant. Fermer l’onglet avec des modifications en attente demande confirmation.
 
+**Même son sur plusieurs pistes** : un son du même nom et du même contenu qu’un son déjà envoyé (ou prévu dans le même push) n’est pas renvoyé : il est assigné au nouveau slot, comme l’OP-Z le fait pour ses sons d’usine. L’app retient une empreinte (crc32) de chaque son qu’elle envoie, car l’OP-Z ne permet pas de relire un sample. Même nom mais contenu différent ou inconnu : renommé « -2 », pour ne pas changer le son de l’autre slot.
+
 ## Sampler
 
 Onglet **sampler** : enregistrer ce qui joue, comme sur une platine.

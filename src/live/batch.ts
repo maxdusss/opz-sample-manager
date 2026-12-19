@@ -6,7 +6,7 @@
 // Puis relecture ; si elle diffère, la carte des slots revient comme avant le push.
 
 import {
-  type Doc, type Opz, PATCH, SLOTS, assignedTracks, dumps, isOurSample, isUserSample, loads, orphanedUserSamples,
+  type Doc, type Opz, PATCH, SLOTS, assign, assignedTracks, crc32, dumps, isOurSample, isUserSample, loads, orphanedUserSamples,
   slotEntries, utf8,
 } from '../vendor/opz-core/index.ts';
 import {
@@ -20,8 +20,16 @@ export type Change =
 
 export const changeKey = (c: { track: number; slot: number }) => `${c.track}:${c.slot}`;
 
+/** Empreinte des sons envoyés par l'app : chemin du pack → crc32 du fichier. L'OP-Z ne permet pas de relire un
+ *  sample ; c'est ce qui dit qu'un son du même nom est le même. */
+export type SentPacks = Map<string, number>;
+
+export const packCrc = (data: Uint8Array) => crc32(data) >>> 0;
+
 export interface PlannedChange {
   change: Change;
+  /** Même nom et même contenu qu'un son déjà sur l'OP-Z : on l'assigne à ce slot aussi, rien à envoyer. */
+  reuse?: number;
   /** Nom réellement utilisé (rendu unique si un autre son porte déjà ce nom). */
   name?: string;
   plan?: SamplePlan;
@@ -50,7 +58,8 @@ function ownerKind(plugs: Doc, id: number): 'ours' | 'user' | 'other' | 'locked'
   return 'other';
 }
 
-/** Un nom dont le pack ne sert à aucun autre slot que celui-ci (sinon on lui ajoute « -2 », « -3 »…). */
+/** Un nom dont le pack ne sert à aucun autre slot que celui-ci (sinon on lui ajoute « -2 », « -3 »…).
+ *  Seulement pour un son différent : un son identique est réutilisé avant d'en arriver là. */
 function uniqueName(name: string, plugs: Doc, slots: Doc, track: number, slot: number, taken: Set<string>): string {
   const ok = (n: string) => {
     let path: string;
@@ -71,13 +80,15 @@ function uniqueName(name: string, plugs: Doc, slots: Doc, track: number, slot: n
 }
 
 /** Planifie toutes les modifications ensemble, sans rien écrire. */
-export function planBatch(plugs: Doc, slots: Doc, changes: Change[]): BatchPlan {
+export function planBatch(plugs: Doc, slots: Doc, changes: Change[], sent: SentPacks = new Map()): BatchPlan {
   let working = clone(slots);
   const workingPlugs = clone(plugs);
   const items: PlannedChange[] = [];
   const userLosses = new Set<number>();
   const candidates = new Set<number>();
   const taken = new Set<string>();
+  /** Sons déjà planifiés dans ce push : chemin → crc et plug, pour ne pas envoyer deux fois le même. */
+  const planned = new Map<string, { crc: number; id: number }>();
   const sorted = [...changes].sort((a, b) => a.track - b.track || a.slot - b.slot);
 
   for (const change of sorted) {
@@ -96,6 +107,23 @@ export function planBatch(plugs: Doc, slots: Doc, changes: Change[]): BatchPlan 
       tr.packs = tr.packs.filter((p: Doc) => p.slot !== slot);
       working = next;
     } else {
+      // Le même son (même nom, même contenu) déjà sur l'OP-Z ou déjà prévu dans ce push : on l'assigne, sans renvoi.
+      let path: string | null = null;
+      try { path = packPath(change.name); } catch { /* le plan donnera l'erreur */ }
+      const crc = packCrc(change.data);
+      const existing = path ? (workingPlugs.plugs ?? []).find((p: Doc) => p.samples === path && isOurSample(p)) : null;
+      const same = path && planned.get(path)?.crc === crc ? planned.get(path)!.id
+        : existing && sent.get(path!) === crc ? Number(existing.id) : null;
+      if (same !== null) {
+        if (Number(entry?.id) === same) { item.warnings.push('déjà dans ce slot'); item.reuse = same; item.name = change.name; continue; }
+        working = assign(working, track, slot, same);
+        item.reuse = same;
+        item.name = change.name;
+        item.warnings.push('même son que celui déjà sur l’OP-Z : assigné ici aussi, rien à envoyer');
+        if (before?.kind === 'user') userLosses.add(before.id);
+        if (before?.kind === 'ours' && before.id !== same) candidates.add(before.id);
+        continue;
+      }
       const name = uniqueName(change.name, workingPlugs, working, track, slot, taken);
       item.name = name;
       if (name !== change.name) item.warnings.push(`renommé « ${name} » : un autre son porte déjà ce nom`);
@@ -105,6 +133,7 @@ export function planBatch(plugs: Doc, slots: Doc, changes: Change[]): BatchPlan 
       if (!r.plan || r.errors.length) continue;
       item.plan = r.plan;
       taken.add(r.plan.path);
+      planned.set(r.plan.path, { crc, id: Number(r.plan.plug.id) });
       working = r.plan.slotMap;
       const list: Doc[] = workingPlugs.plugs ?? (workingPlugs.plugs = []);
       const at = list.findIndex((p) => p.id === r.plan!.plug.id);
@@ -148,14 +177,17 @@ export async function pushBatch(
   opts: {
     confirm?: (plan: BatchPlan) => boolean | Promise<boolean>;
     onStep?: (s: BatchStep) => void;
+    /** Empreintes des sons déjà envoyés ; complétées avec ceux de ce push. */
+    sent?: SentPacks;
   } = {},
 ): Promise<BatchResult> {
+  const sent = opts.sent ?? new Map<string, number>();
   const step = opts.onStep ?? (() => {});
   const res: BatchResult = { ok: false, applied: [], failed: [], errors: [], restored: false };
   step({ phase: 'backup' });
   const b = await opz.backup('push');
   res.backupId = b.id;
-  const plan = planBatch(b.plugs, b.slots, changes);
+  const plan = planBatch(b.plugs, b.slots, changes, sent);
 
   const blocking = plan.items.filter((i) => i.change.track < 0);
   if (blocking.length) { res.errors.push(...blocking.flatMap((i) => i.errors)); return res; }
@@ -177,14 +209,24 @@ export async function pushBatch(
       if (!probe.skipped.includes(p.path)) throw new Error('l’OP-Z ne l’a pas gardé (il l’a redemandé)');
       await opz.push([[PATCH, buildSamplesPatch(p)]]);
       landed.add(item);
+      sent.set(p.path, packCrc(data));
     } catch (e) {
       res.failed.push({ key: changeKey(item.change), error: (e as Error).message });
     }
   }
 
   // 2. La carte des slots, une fois : la carte de départ + ce qui a réussi.
-  const kept = ready.filter((i) => i.change.kind === 'clear' || landed.has(i));
-  const keptPlan = planBatch(b.plugs, b.slots, kept.map((i) => (i.change.kind === 'put' ? { ...i.change, name: i.name! } : i.change)));
+  // Un son réutilisé dont l'original prévu dans ce push a échoué : il échoue aussi.
+  const failedPaths = new Set(puts.filter((i) => !landed.has(i)).map((i) => i.plan!.path));
+  const kept = ready.filter((i) => {
+    if (i.change.kind === 'clear' || landed.has(i)) return true;
+    if (i.reuse === undefined) return false;
+    let path = '';
+    try { path = packPath(i.name!); } catch { /* */ }
+    if (failedPaths.has(path)) { res.failed.push({ key: changeKey(i.change), error: 'le son à réutiliser n’a pas pu être envoyé' }); return false; }
+    return true;
+  });
+  const keptPlan = planBatch(b.plugs, b.slots, kept.map((i) => (i.change.kind === 'put' ? { ...i.change, name: i.name! } : i.change)), sent);
   step({ phase: 'slots' });
   await opz.push([[SLOTS, utf8(dumps(keptPlan.slotMap, { separators: [',', ':'] }))]]);
 
@@ -194,6 +236,9 @@ export async function pushBatch(
   const problems: string[] = [];
   for (const item of keptPlan.items) {
     if (item.plan) problems.push(...verifySampleInstall(p2, s2, item.plan, b.slots).filter((x) => !/sample perso/.test(x)));
+    else if (item.reuse !== undefined && !assignedTracks(s2, item.reuse).some(([t, sl]) => t === item.change.track && sl === item.change.slot)) {
+      problems.push(`${TRACK_LABELS[item.change.track]} ${item.change.slot} : le son ${item.reuse} n’y est pas`);
+    }
     else if (item.change.kind === 'clear' && slotEntries(s2, item.change.track).some((p: Doc) => p.slot === item.change.slot)) {
       problems.push(`${TRACK_LABELS[item.change.track]} ${item.change.slot} est encore occupé`);
     }
