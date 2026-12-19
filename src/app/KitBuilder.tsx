@@ -31,17 +31,38 @@ const stem = (n: string) => n.replace(/\.[^.]+$/, '');
 const secs = (frames: number) => (frames / SAMPLE_RATE).toFixed(2).replace('.', ',') + ' s';
 
 let ctx: AudioContext | null = null;
-/** Joue comme l'OP-Z : un son stocké à ×2 est rejoué à demi-vitesse. */
+let voice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+const FADE = 0.005; // 5 ms : coupe sans clic
+
+/** Arrête le son en cours (fondu très court). */
+function stopVoice() {
+  if (!voice || !ctx) return;
+  const { src, gain } = voice;
+  const t = ctx.currentTime;
+  gain.gain.cancelScheduledValues(t);
+  gain.gain.setValueAtTime(gain.gain.value, t);
+  gain.gain.linearRampToValueAtTime(0, t + FADE);
+  try { src.stop(t + FADE + 0.001); } catch { /* déjà fini */ }
+  voice = null;
+}
+
+/** Joue comme l'OP-Z : une seule voix (une nouvelle touche coupe la précédente), et un son stocké à ×2 est
+ *  rejoué à demi-vitesse. */
 function play(x: Int16Array, x2 = false) {
   if (!x.length) return;
   ctx ??= new AudioContext();
+  stopVoice();
   const b = ctx.createBuffer(1, x.length, x2 ? SAMPLE_RATE / 2 : SAMPLE_RATE);
   const ch = b.getChannelData(0);
   for (let i = 0; i < x.length; i++) ch[i] = x[i]! / 32768;
-  const s = ctx.createBufferSource();
-  s.buffer = b;
-  s.connect(ctx.destination);
-  s.start();
+  const src = ctx.createBufferSource();
+  const gain = ctx.createGain();
+  src.buffer = b;
+  src.connect(gain).connect(ctx.destination);
+  const v = { src, gain };
+  src.onended = () => { if (voice === v) voice = null; };
+  src.start();
+  voice = v;
 }
 
 const stemPct = (p: StemProgress) => p.phase === 'download' ? (p.loaded / p.total) * 100 : p.phase === 'load' ? 100 : p.progress * 100;
