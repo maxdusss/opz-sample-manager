@@ -9,6 +9,7 @@ import { prepareDrum, prepareSynth } from './audio';
 import { IdbBackupStore } from './backups';
 import { KIND_LABEL, type SlotView, TRACKS, counts, slotGrid } from './model';
 import { KitBuilder, type KitTarget } from './KitBuilder';
+import { BackupPanel } from './BackupPanel';
 
 type Conn = 'off' | 'connecting' | 'live' | 'demo';
 
@@ -23,6 +24,7 @@ export function App() {
   const [conn, setConn] = useState<Conn>('off');
   const [tab, setTab] = useState<'appareil' | 'kits'>('appareil');
   const [synthX2, setSynthX2] = useState(false);
+  const [showBackup, setShowBackup] = useState(false);
   const [plugs, setPlugs] = useState<Doc | null>(null);
   const [slots, setSlots] = useState<Doc | null>(null);
   const [track, setTrack] = useState(0);
@@ -203,6 +205,7 @@ export function App() {
           <span className="tab muted" title="bientôt">bibliothèque</span>
         </nav>
         <div className="status">
+          <button type="button" className="btn" onClick={() => setShowBackup(true)}>backup</button>
           <span className={`dot ${conn === 'live' || conn === 'demo' ? 'on' : ''}`} aria-hidden="true" />
           <span>{conn === 'live' ? 'OP-Z connecté · direct USB' : conn === 'demo' ? 'mode démo (OP-Z simulé)' : conn === 'connecting' ? 'connexion…' : 'non connecté'}</span>
           {conn === 'off' || conn === 'connecting'
@@ -353,6 +356,8 @@ export function App() {
           </main>
         </div>
       )}
+
+      {showBackup && <BackupPanel opz={plugs ? opz.current : null} busy={!!busy} setBusy={setBusy} onClose={() => setShowBackup(false)} />}
 
       {ask && (
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="ask-title">

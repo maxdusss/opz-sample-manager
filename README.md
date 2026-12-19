@@ -80,3 +80,10 @@ Le bouton **démo** fait tout cela contre un OP-Z simulé, sans appareil.
 - `~nom.aif` de 0 octet = pack déjà stocké dans l'appareil (usine ou doublon). Ces fichiers ne comptent pas dans le budget.
 - `~id.engine` = moteur de TE. `~id.engi` = moteur tiers. Les ID 629xx sont ceux de zoon : 62909 = otoh, 62905 = nioh.
 - Budget total : 24 Mo de samples. Le journal `import.log` donne l'espace utilisé et les refus (ex. « invalid synth sample »).
+
+## Backup
+
+Bouton **backup** dans l’en-tête. Chaque backup est téléchargé en `.zip` daté (`opz-backup-usb-2026-12-18-19h12.zip`) et gardé dans l’historique du navigateur.
+
+- **USB, sans redémarrer** : `settings/plugs.json`, `settings/slotConfiguration.json` et les 10 projets. Les samples ne sont pas inclus : le protocole USB ne permet pas de les relire.
+- **Disque complet (content mode)** : tout le disque de l’OP-Z, samples compris, en lecture seule. Éjecter ensuite dans le Finder.

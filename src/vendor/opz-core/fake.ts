@@ -460,9 +460,10 @@ export class FakeOpz implements Transport {
   protected on35(p: Uint8Array): void {
     const fid = readU32le(p, 2);
     const part = readU16le(p, 6);
-    const path = SERVED[fid];
+    // opz-sample-manager: projects are served as ids 3-12, as on the device (research/patterns.md, H-P1).
+    const path = SERVED[fid] ?? (fid >= 3 && fid <= 12 ? projectPath(fid - 2) : undefined);
     if (path === undefined) return; // not served: no reply at all
-    const data = this.files.get(path)!;
+    const data = this.files.get(path) ?? new Project().toBytes();
     const last = Math.max(0, Math.floor((data.length - 1) / PART));
     for (let i = part; i <= last; i++) {
       const chunk = data.subarray(i * PART, (i + 1) * PART);

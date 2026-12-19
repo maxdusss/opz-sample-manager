@@ -179,10 +179,11 @@ export class FileSession {
   }
 
   /** Download one served file. Throws SessionError if it is not served or incomplete. */
-  async pull(path: string, partTimeout = 2.5, cap = 12_000_000): Promise<Uint8Array> {
+  // opz-sample-manager: `fileId` overrides the id, as tools/opz.py's pull(path, file_id=…) does for projects (ids 3-12).
+  async pull(path: string, partTimeout = 2.5, cap = 12_000_000, fileId?: number): Promise<Uint8Array> {
     if (this.clientId === null) throw new SessionError("session not open");
     this.active = 0;
-    const fid = downloadFileId(path);
+    const fid = fileId ?? downloadFileId(path);
     const got = new Map<number, Uint8Array>();
     let want = 0;
     let lastPart: number | null = null;
