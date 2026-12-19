@@ -110,6 +110,10 @@ Onglet **bibliothèque**, ou bouton **navigateur** pour l’avoir à gauche du k
 - **Collections** 1 à 5 (touches 1 à 5, double-clic pour renommer).
 - **Glisser** un ou plusieurs sons sur une touche du kit ou un slot de l’OP-Z, ou **→ kit** pour remplir les touches libres.
 
+## Découper une touche
+
+Dans le kit builder, sélectionne une touche puis « découper cette touche » : les repères se posent sur ses attaques, ajustables à la main. « appliquer aux touches » met les tranches sur cette touche puis sur les touches libres qui suivent ; les autres touches ne bougent pas. Les tranches gardent le gain et le ×2 de la touche.
+
 ## Push to OP-Z
 
 Les envois, remplacements et suppressions ne s’écrivent plus tout de suite : ils s’ajoutent aux **modifications en attente** (slots hachurés, barre en bas de l’écran). « push to OP-Z » les applique d’un coup après confirmation : backup, chaque son envoyé et vérifié, carte des slots écrite une seule fois, relecture. Un son qui échoue reste en attente sans bloquer les autres ; si la relecture diffère, la carte des slots revient comme avant. Fermer l’onglet avec des modifications en attente demande confirmation.

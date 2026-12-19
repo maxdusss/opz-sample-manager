@@ -61,7 +61,8 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
   const [stemWork, setStemWork] = useState<StemProgress | null>(null);
   const [stemError, setStemError] = useState<string | null>(null);
   const stemInput = useRef<HTMLInputElement>(null);
-  const [source, setSource] = useState<{ name: string; x: Int16Array } | null>(null);
+  const [source, setSource] = useState<{ name: string; x: Int16Array; pad?: { index: number; gainDb: number; x2: boolean } } | null>(null);
+  const slicePanel = useRef<HTMLElement>(null);
   const [markers, setMarkers] = useState<number[]>([]);
   const [selMarker, setSelMarker] = useState<number | null>(null);
   const longInput = useRef<HTMLInputElement>(null);
@@ -192,6 +193,35 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
       parts[i] ? { name: `${label} ${i + 1}`, raw: parts[i]!, gainDb: 0, reverse: false, x2: false } : null));
   };
 
+  /** Découper le son d'une touche : les repères se posent sur ses attaques, rien ne bouge avant « appliquer ». */
+  const slicePad = (index: number) => {
+    const cell = cells[index];
+    if (!cell) return;
+    const m = autoMarkers(cell.raw, mode === 'onsets' ? 'onsets' : Number(mode));
+    setSource({ name: cell.name, x: cell.raw, pad: { index, gainDb: cell.gainDb, x2: cell.x2 } });
+    setMarkers(m);
+    setSelMarker(null);
+    setNote(`${m.length} repère${m.length > 1 ? 's' : ''} sur la touche ${index + 1} : ajuste-les, puis « appliquer aux touches »`);
+    setTimeout(() => slicePanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+
+  /** Les tranches d'une touche : sur cette touche, puis sur les touches libres qui suivent. Les autres ne bougent pas. */
+  const applyToPad = (label: string, x: Int16Array, m: number[], pad: { index: number; gainDb: number; x2: boolean }) => {
+    const parts = slicesFromMarkers(x, m).map((p) => trimTail(p));
+    const next = [...cells];
+    const targets = [pad.index, ...next.map((c, i) => (i > pad.index && !c ? i : -1)).filter((i) => i >= 0)];
+    parts.forEach((raw, k) => {
+      const at = targets[k];
+      if (at !== undefined) next[at] = { name: `${label} ${k + 1}`, raw, gainDb: pad.gainDb, reverse: false, x2: pad.x2 };
+    });
+    setCells(next);
+    setSource(null);
+    const placed = Math.min(parts.length, targets.length);
+    const left = parts.length - placed;
+    setNote(`${placed} tranche${placed > 1 ? 's' : ''} : touche${placed > 1 ? 's' : ''} ${targets.slice(0, placed).map((i) => i + 1).join(', ')}`
+      + (left ? ` · ${left} tranche${left > 1 ? 's' : ''} en trop (plus de touche libre après la ${pad.index + 1})` : ''));
+  };
+
   const playMarker = (i: number) => {
     if (!source) return;
     const parts = slicesFromMarkers(source.x, markers);
@@ -281,18 +311,23 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
         </div>
         {note && <p className="label">{note}</p>}
         {source && (
-          <section className="slice-panel" aria-labelledby="slicer-title">
+          <section ref={slicePanel} className="slice-panel" aria-labelledby="slicer-title">
             <div className="row wrap">
-              <h2 id="slicer-title">découpe : {source.name}</h2>
+              <h2 id="slicer-title">découpe{source.pad ? ` de la touche ${source.pad.index + 1}` : ''} : {source.name}</h2>
               <div className="row wrap">
                 <button type="button" className="btn" onClick={() => { const m = autoMarkers(source.x, mode === 'onsets' ? 'onsets' : Number(mode)); setMarkers(m); setSelMarker(null); }}>repères auto</button>
                 <button type="button" className="btn dashed" disabled={!markers.length} onClick={() => { setMarkers([]); setSelMarker(null); }}>effacer les repères</button>
                 <button type="button" className="btn" disabled={selMarker === null} onClick={() => selMarker !== null && playMarker(selMarker)}>écouter la tranche {selMarker !== null ? selMarker + 1 : ''}</button>
                 <button type="button" className="btn primary" disabled={!markers.length}
-                  onClick={() => { applyMarkers(source.name, source.x, markers); setNote(`${markers.length} tranche${markers.length > 1 ? 's' : ''} posée${markers.length > 1 ? 's' : ''} sur les touches`); }}>appliquer aux touches</button>
+                  onClick={() => {
+                    if (source.pad) { applyToPad(source.name, source.x, markers, source.pad); return; }
+                    applyMarkers(source.name, source.x, markers);
+                    setNote(`${markers.length} tranche${markers.length > 1 ? 's' : ''} posée${markers.length > 1 ? 's' : ''} sur les touches`);
+                  }}>appliquer aux touches</button>
                 <button type="button" className="btn" aria-label="Fermer l’éditeur de découpe" onClick={() => setSource(null)}>fermer</button>
               </div>
             </div>
+            {source.pad && <p>Les tranches remplacent la touche {source.pad.index + 1}, puis remplissent les touches libres qui suivent. Les autres touches ne bougent pas.</p>}
             <p className="label">Clic sur la forme d’onde : ajouter un repère · glisser : le déplacer · Suppr : le retirer · flèches : l’ajuster (Maj : au millième).</p>
             <SliceEditor samples={source.x} markers={markers} onChange={setMarkers} selected={selMarker}
               onSelect={setSelMarker}
@@ -333,8 +368,9 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
               </label>
               <label className="check"><input type="checkbox" checked={c.reverse} onChange={(e) => update({ reverse: e.target.checked })} /> à l’envers</label>
               <label className="check"><input type="checkbox" checked={c.x2} onChange={(e) => update({ x2: e.target.checked })} /> vitesse ×2 : moitié de place, l’OP-Z la rejoue 12 demi-tons plus bas</label>
-              <div className="row wrap">
+              <div className="row wrap" style={{ justifyContent: 'flex-start' }}>
                 <button type="button" className="btn primary" onClick={() => play(processed[sel]!, c.x2)}>écouter</button>
+                <button type="button" className="btn" onClick={() => slicePad(sel)}>découper cette touche</button>
                 <button type="button" className="btn" onClick={() => cellInput.current?.click()}>remplacer</button>
                 <button type="button" className="btn dashed" onClick={() => setCells((x) => x.map((v, i) => (i === sel ? null : v)))}>retirer</button>
               </div>
