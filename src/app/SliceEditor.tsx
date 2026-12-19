@@ -13,17 +13,23 @@ interface Props {
 }
 
 const HEIGHT = 140;
-const GRAB_PX = 7;
+const GRAB_PX = 10; // autour de la ligne d'un repère
+const FLAG_W = 18; // le carré numéroté, à droite de la ligne
+const FLAG_H = 16;
+const MOVE_PX = 4; // en deçà, c'est un clic, pas un glissement
 
 /**
- * Forme d'onde d'un long son avec des repères de découpe. Clic : ajoute un repère ; glisser : le déplace ;
+ * Forme d'onde d'un long son avec des repères de découpe. Clic dans le vide : ajoute un repère ; clic sur un repère
+ * (sa ligne ou son numéro) : le choisit et fait entendre sa tranche ; glisser : le déplace ;
  * Suppr / Retour arrière : retire le repère choisi ; flèches : le déplace de 10 ms (Maj : 1 ms). Zoom et défilement.
  */
 export function SliceEditor({ samples, markers, onChange, selected, onSelect, onPick, max = 24 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(1);
   const [scroll, setScroll] = useState(0); // 0..1, début de la fenêtre visible
-  const drag = useRef<number | null>(null);
+  /** Repère attrapé (index), point de départ, et s'il a vraiment bougé ; ou un clic dans le vide (index null). */
+  const press = useRef<{ index: number | null; x0: number; moved: boolean } | null>(null);
+  const [hover, setHover] = useState(false);
 
   const visible = Math.max(1, Math.floor(samples.length / zoom));
   const start = Math.floor(scroll * (samples.length - visible));
@@ -71,13 +77,19 @@ export function SliceEditor({ samples, markers, onChange, selected, onSelect, on
   const local = (e: React.PointerEvent) => {
     const c = canvas.current!;
     const r = c.getBoundingClientRect();
-    return { x: e.clientX - r.left, w: r.width };
+    return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width };
   };
 
-  const nearest = (x: number, w: number) => {
+  /** Le repère sous le pointeur : sa ligne (± GRAB_PX) ou son carré numéroté. Le plus proche gagne. */
+  const hitAt = (x: number, y: number, w: number) => {
     let best = -1, d = Infinity;
-    markers.forEach((m, i) => { const dd = Math.abs(toX(m, w) - x); if (dd < d) { d = dd; best = i; } });
-    return d <= GRAB_PX ? best : -1;
+    markers.forEach((m, i) => {
+      const mx = toX(m, w);
+      const onFlag = y <= FLAG_H && x >= mx - 2 && x <= mx + FLAG_W;
+      const dd = onFlag ? 0 : Math.abs(mx - x);
+      if ((onFlag || dd <= GRAB_PX) && dd < d) { d = dd; best = i; }
+    });
+    return best;
   };
 
   const set = (next: number[], select: number | null) => {
@@ -93,25 +105,43 @@ export function SliceEditor({ samples, markers, onChange, selected, onSelect, on
     <div className="slicer">
       <canvas ref={canvas} className="slice-wave" tabIndex={0} role="application"
         aria-label={`Éditeur de découpe : ${markers.length} repères. Clic pour ajouter, glisser pour déplacer, Suppr pour retirer, flèches pour ajuster.`}
+        style={{ cursor: hover ? 'ew-resize' : 'crosshair' }}
         onPointerDown={(e) => {
-          const { x, w } = local(e);
-          const hit = nearest(x, w);
+          const { x, y, w } = local(e);
+          const hit = hitAt(x, y, w);
           e.currentTarget.setPointerCapture(e.pointerId);
-          if (hit >= 0) { drag.current = hit; onSelect(hit); onPick?.(hit, markers); return; }
-          if (markers.length >= max) return;
-          const { list, idx } = set([...markers, toPos(x, w)], markers.length);
-          drag.current = idx;
-          if (idx !== null) onPick?.(idx, list);
+          e.currentTarget.focus();
+          press.current = { index: hit >= 0 ? hit : null, x0: x, moved: false };
+          if (hit >= 0) onSelect(hit);
         }}
         onPointerMove={(e) => {
-          if (drag.current === null || selected === null) return;
-          const { x, w } = local(e);
+          const { x, y, w } = local(e);
+          const p = press.current;
+          if (!p) { setHover(hitAt(x, y, w) >= 0); return; }
+          if (p.index === null) return;
+          if (!p.moved && Math.abs(x - p.x0) < MOVE_PX) return;
+          p.moved = true;
           const pos = Math.max(0, Math.min(samples.length - 1, toPos(x, w)));
           const next = markers.slice();
-          next[selected] = pos;
-          set(next, selected);
+          next[p.index] = pos;
+          p.index = set(next, p.index).idx;
         }}
-        onPointerUp={() => { drag.current = null; }}
+        onPointerUp={(e) => {
+          const p = press.current;
+          press.current = null;
+          if (!p) return;
+          const { x, w } = local(e);
+          if (p.index !== null) {
+            if (!p.moved) onPick?.(p.index, markers); // simple clic sur un repère : on entend sa tranche
+            return;
+          }
+          // Clic dans le vide (sans glisser) : nouveau repère.
+          if (Math.abs(x - p.x0) >= MOVE_PX || markers.length >= max) return;
+          const { list, idx } = set([...markers, toPos(p.x0, w)], markers.length);
+          if (idx !== null) onPick?.(idx, list);
+        }}
+        onPointerLeave={() => setHover(false)}
+        onPointerCancel={() => { press.current = null; }}
         onKeyDown={(e) => {
           if (selected === null) return;
           if (e.key === 'Delete' || e.key === 'Backspace') {

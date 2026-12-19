@@ -363,7 +363,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props
               {mode !== 'onsets' && <p className="label">Ces réglages servent en mode « sur les attaques » ; « repères auto » coupe ici en {mode} parts égales.</p>}
             </div>
             {source.pad && <p>Les tranches remplacent la touche {source.pad.index + 1}, puis remplissent les touches libres qui suivent. Les autres touches ne bougent pas.</p>}
-            <p className="label">Clic sur la forme d’onde : ajouter un repère · glisser : le déplacer · Suppr : le retirer · flèches : l’ajuster (Maj : au millième).</p>
+            <p className="label">Clic dans le vide : ajouter un repère · clic sur un repère (sa ligne ou son numéro) : le choisir et l’écouter · glisser : le déplacer · Suppr : le retirer · flèches : l’ajuster (Maj : au millième).</p>
             <SliceEditor samples={source.x} markers={markers} onChange={setMarkers} selected={selMarker}
               onSelect={setSelMarker}
               onPick={(i, list) => { const p = slicesFromMarkers(source.x, list)[i]; if (p) play(p); }} />
