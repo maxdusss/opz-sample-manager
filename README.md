@@ -152,3 +152,18 @@ Correctif : les samples synth envoyés avant gardaient les réglages par défaut
 ## Réserve
 
 Dans l’onglet appareil, sous les slots : les sons installés sur l’OP-Z qui ne sont dans aucun slot (sons d’usine remplacés ou vidés, samples perso sortis d’un slot), filtrés selon la piste (sons de kit pour kick à sample, sons synth pour bass à chord). Clique sur un son pour le mettre dans le slot sélectionné, ou glisse-le sur un slot : il s’ajoute aux modifications en attente et revient au prochain push, sans rien renvoyer. Un sample perso hors slot est effacé par l’OP-Z au prochain content mode : la réserve le signale. Les moteurs sans fichier de son (TE, zoon) n’y figurent pas.
+
+## Sets
+
+Bouton **sets** dans l’en-tête : sauvegarder la configuration actuelle des 80 slots sous un nom, puis la recharger plus tard. Charger un set prépare seulement ce qui diffère, dans les modifications en attente (rien n’est écrit avant « push to OP-Z ») :
+
+- un son encore installé (usine, perso, le nôtre) est remis en place sans envoi ;
+- un de nos sons retiré de l’OP-Z est renvoyé depuis la copie que l’app garde de chaque son envoyé ;
+- un son absent sans copie (envoyé avant cette version, son d’usine ou perso effacé) est signalé et son slot ne change pas ;
+- un slot zoon n’est jamais changé.
+
+Nos sons cités par un set restent installés quand on les remplace : ils passent dans la réserve, et recharger le set les remet sans renvoi.
+
+## Kits sauvegardés
+
+Dans le kit builder, barre sous l’en-tête : **sauvegarder** (ou sauvegarder comme nouveau), **nouveau kit**, **mes kits** (ouvrir, renommer, supprimer). Chaque kit garde le son de chaque touche et ses réglages (gain, à l’envers, ×2), dans ce navigateur. L’app prévient avant d’abandonner des changements non sauvegardés.

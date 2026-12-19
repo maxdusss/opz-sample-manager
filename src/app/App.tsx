@@ -22,6 +22,9 @@ import { BackupPanel } from './BackupPanel';
 import { Library } from './Library';
 import { Sampler } from './Sampler';
 import { Synth } from './Synth';
+import { SetsPanel } from './SetsPanel';
+import { listSets, savePack } from './store';
+import { oursInSets } from '../live/sets';
 
 type Conn = 'off' | 'connecting' | 'live' | 'demo';
 
@@ -44,6 +47,7 @@ export function App() {
   useEffect(() => { localStorage.setItem('samplez-browser', browser ? '1' : '0'); }, [browser]);
   const [synthX2, setSynthX2] = useState(false);
   const [showBackup, setShowBackup] = useState(false);
+  const [showSets, setShowSets] = useState(false);
   const [plugs, setPlugs] = useState<Doc | null>(null);
   const [slots, setSlots] = useState<Doc | null>(null);
   const [track, setTrack] = useState(0);
@@ -172,6 +176,24 @@ export function App() {
     }
   };
 
+  /** Les modifications d'un set : elles remplacent celles en attente. Une modification refusée est signalée. */
+  const loadChanges = (changes: Change[], label: string) => {
+    if (!plugs || !slots) return;
+    const plan = planBatch(plugs, slots, changes, loadSent());
+    const next = new Map<string, Pending>();
+    const refused: string[] = [];
+    for (const i of plan.items) {
+      if (i.change.track < 0) continue;
+      if (i.errors.length) { refused.push(`${TRACKS[i.change.track]!.label} ${i.change.slot} : ${i.errors.join(' ; ')}`); continue; }
+      next.set(changeKey(i.change), { change: i.change, label: i.name ?? label, warnings: i.warnings });
+    }
+    setPending(next);
+    setTab('appareil');
+    setMessage(refused.length
+      ? { kind: 'error', text: `Set « ${label} » : ${next.size} modification${next.size > 1 ? 's' : ''} en attente. Laissé${refused.length > 1 ? 's' : ''} tel${refused.length > 1 ? 's' : ''} quel${refused.length > 1 ? 's' : ''} : ${refused.join(' · ')}.` }
+      : { kind: 'ok', text: `Set « ${label} » : ${next.size} modification${next.size > 1 ? 's' : ''} en attente. Vérifie, puis « push to OP-Z ».` });
+  };
+
   const unstage = (key: string) => setPending((m) => { const n = new Map(m); n.delete(key); return n; });
 
   const push = async () => {
@@ -184,8 +206,11 @@ export function App() {
     const started = performance.now();
     let sent = 0;
     try {
+      const keep = oursInSets(await listSets().catch(() => []));
       const r = await pushBatch(opz.current, changes, {
         sent: sentPacks,
+        keep,
+        onLanded: (path, crc, data) => { void savePack({ path, crc, data }).catch(() => {}); },
         confirm: (plan) => {
           const puts = plan.items.filter((i) => i.plan);
           const reused = plan.items.filter((i) => i.reuse !== undefined && !i.errors.length);
@@ -268,6 +293,7 @@ export function App() {
           )}
         </nav>
         <div className="status">
+          <button type="button" className="btn" onClick={() => setShowSets(true)}>sets</button>
           <button type="button" className="btn" onClick={() => setShowBackup(true)}>backup</button>
           <span className={`dot ${conn === 'live' || conn === 'demo' ? 'on' : ''}`} aria-hidden="true" />
           <span>{conn === 'live' ? 'OP-Z connecté · direct USB' : conn === 'demo' ? 'mode démo (OP-Z simulé)' : conn === 'connecting' ? 'connexion…' : 'non connecté'}</span>
@@ -510,6 +536,11 @@ export function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {showSets && (
+        <SetsPanel plugs={plugs} slots={slots} sent={loadSent} pendingCount={pending.size} busy={!!busy}
+          onClose={() => setShowSets(false)} onLoad={loadChanges} />
       )}
 
       {showBackup && (

@@ -18,7 +18,7 @@ export type Change =
   | { kind: 'put'; track: number; slot: number; data: Uint8Array; name: string; notes?: string[] }
   | { kind: 'clear'; track: number; slot: number }
   /** Remettre dans un slot un son déjà installé (la réserve) : rien à envoyer. */
-  | { kind: 'assign'; track: number; slot: number; plugId: number; name: string };
+  | { kind: 'assign'; track: number; slot: number; plugId: number; name: string; trusted?: boolean };
 
 export const changeKey = (c: { track: number; slot: number }) => `${c.track}:${c.slot}`;
 
@@ -106,8 +106,10 @@ export function planBatch(plugs: Doc, slots: Doc, changes: Change[], sent: SentP
       const plug = (plugs.plugs ?? []).find((p: Doc) => Number(p.id) === change.plugId);
       const engine = String(plug?.engine ?? '');
       item.name = change.name;
-      if (!plug || !plug.samples) { item.errors.push(`le son ${change.plugId} n’est plus installé`); continue; }
-      if (engine.includes('synthsampler') ? track < 4 || track > 7 : track > 3) {
+      if (!plug) { item.errors.push(`le son ${change.plugId} n’est plus installé`); continue; }
+      // « trusted » : le son était à cette place dans un set sauvegardé depuis l'OP-Z, la piste lui convient.
+      if (!change.trusted && !plug.samples) { item.errors.push(`le son ${change.plugId} n’a pas de fichier de son`); continue; }
+      if (!change.trusted && (engine.includes('synthsampler') ? track < 4 || track > 7 : track > 3)) {
         item.errors.push(`« ${change.name} » ne se joue pas sur ${TRACK_LABELS[track]}`);
         continue;
       }
@@ -193,6 +195,10 @@ export async function pushBatch(
     onStep?: (s: BatchStep) => void;
     /** Empreintes des sons déjà envoyés ; complétées avec ceux de ce push. */
     sent?: SentPacks;
+    /** Nos packs à garder installés même hors slot (cités par un set) : ils restent dans la réserve. */
+    keep?: Set<string>;
+    /** Appelé pour chaque pack arrivé sur l'OP-Z (pour en garder une copie). */
+    onLanded?: (path: string, crc: number, data: Uint8Array) => void;
   } = {},
 ): Promise<BatchResult> {
   const sent = opts.sent ?? new Map<string, number>();
@@ -224,6 +230,7 @@ export async function pushBatch(
       await opz.push([[PATCH, buildSamplesPatch(p)]]);
       landed.add(item);
       sent.set(p.path, packCrc(data));
+      opts.onLanded?.(p.path, packCrc(data), data);
     } catch (e) {
       res.failed.push({ key: changeKey(item.change), error: (e as Error).message });
     }
@@ -267,7 +274,8 @@ export async function pushBatch(
 
   // 4. Nos anciens sons qui ne jouent plus nulle part : retirés (leur fichier est effacé).
   step({ phase: 'cleanup' });
-  for (const id of keptPlan.oursToRemove) {
+  const keepIds = new Set((p2.plugs ?? []).filter((p: Doc) => opts.keep?.has(String(p.samples))).map((p: Doc) => Number(p.id)));
+  for (const id of keptPlan.oursToRemove.filter((x) => !keepIds.has(x))) {
     try { await opz.remove(id, true, { yes: true }); } catch (e) { res.errors.push(`plug ${id} non retiré : ${(e as Error).message}`); }
   }
   res.applied = kept.map((i) => changeKey(i.change));

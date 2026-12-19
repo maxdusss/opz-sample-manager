@@ -289,3 +289,9 @@ input[type=range] { accent-color: #000; }
 .reserve-item:hover .go, .reserve-item:focus-visible .go { opacity: 1; }
 .reserve-item.pending { border-style: dashed; border-width: 2px; }
 .reserve-item:disabled { cursor: not-allowed; opacity: .5; }
+
+.sheet input.text { min-height: 44px; border: 1px solid var(--ink); padding: 0 12px; font: inherit; min-width: 240px; }
+ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+
+.kit-saved { border: 1px solid var(--ink); padding: 10px 14px; align-items: center; }
+.kit-saved strong { font-family: var(--cond); font-size: 20px; }

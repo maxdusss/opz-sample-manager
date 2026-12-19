@@ -1,3 +1,4 @@
+import { type SavedKit, deleteKit, listKits, saveKit } from './store';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { droppedFiles } from '../library/drag';
 import { parseAif, toMono, writeAif } from '../core/aif';
@@ -76,6 +77,14 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
   const [cells, setCells] = useState<(Cell | null)[]>(() => Array(DRUM_SLICES).fill(null));
   const [sel, setSel] = useState(0);
   const [name, setName] = useState('nouveau kit');
+  // -- kits sauvegardés --
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [savedSig, setSavedSig] = useState('');
+  const [kits, setKits] = useState<SavedKit[]>([]);
+  const [kitsOpen, setKitsOpen] = useState(false);
+  const [kitAsk, setKitAsk] = useState<{ id: string; what: 'open' | 'delete' } | null>(null);
+  const reloadKits = () => listKits().then(setKits).catch(() => setKits([]));
+  useEffect(() => { void reloadKits(); }, []);
   const [normalize, setNormalize] = useState(true);
   const [mode, setMode] = useState<'onsets' | '8' | '16' | '24'>('onsets');
   const [track, setTrack] = useState(0);
@@ -179,6 +188,47 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     }
     setCells(next);
     setSel(start);
+  };
+
+  const signature = (n: string, cs: (Cell | null)[]) => n + '§' + cs.map((c) => (c ? `${c.name}|${c.raw.length}|${c.gainDb}|${c.reverse}|${c.x2}` : '-')).join(',');
+  const filledCount = cells.filter(Boolean).length;
+  const dirty = filledCount > 0 && signature(name, cells) !== savedSig;
+
+  const saveKitNow = async (asNew = false) => {
+    const now = new Date().toISOString();
+    const id = !asNew && savedId ? savedId : crypto.randomUUID();
+    const prev = kits.find((k) => k.id === id);
+    const kitName = asNew && prev ? `${name} (copie)` : name;
+    await saveKit({ id, name: kitName.trim() || 'kit', created: prev?.created ?? now, updated: now, cells, seconds: total / SAMPLE_RATE });
+    if (kitName !== name) setName(kitName);
+    setSavedId(id);
+    setSavedSig(signature(kitName, cells));
+    await reloadKits();
+    setNote(`« ${kitName} » sauvegardé dans mes kits`);
+  };
+
+  const openKit = (k: SavedKit) => {
+    stopVoice();
+    const cs = Array.from({ length: DRUM_SLICES }, (_, i) => k.cells[i] ?? null);
+    setCells(cs);
+    setName(k.name);
+    setSavedId(k.id);
+    setSavedSig(signature(k.name, cs));
+    setSource(null);
+    setRemoved(null);
+    setSel(Math.max(0, cs.findIndex(Boolean)));
+    setKitAsk(null);
+    setKitsOpen(false);
+    setNote(`« ${k.name} » ouvert`);
+  };
+
+  const newKit = () => {
+    setCells(Array(DRUM_SLICES).fill(null));
+    setName('nouveau kit');
+    setSavedId(null);
+    setSavedSig('');
+    setSource(null);
+    setKitAsk(null);
   };
 
   const cellsRef = useRef(cells);
@@ -359,6 +409,68 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
             <button type="button" className="btn dashed" disabled={!filled} onClick={() => setCells(Array(DRUM_SLICES).fill(null))}>vider</button>
           </div>
         </div>
+
+        <div className="kit-saved row wrap">
+          <span>
+            <strong>{name || 'kit'}</strong>
+            <span className="label">{savedId ? (dirty ? ' · changements non sauvegardés' : ' · sauvegardé') : filledCount ? ' · pas encore sauvegardé' : ''}</span>
+          </span>
+          <span className="row wrap">
+            <button type="button" className="btn small primary" disabled={!filledCount || (!!savedId && !dirty)} onClick={() => void saveKitNow()}>sauvegarder</button>
+            {savedId && <button type="button" className="btn small" disabled={!filledCount} onClick={() => void saveKitNow(true)}>sauvegarder comme nouveau</button>}
+            <button type="button" className="btn small" disabled={!filledCount && !savedId} onClick={() => (dirty ? setKitAsk({ id: '', what: 'open' }) : newKit())}>nouveau kit</button>
+            <button type="button" className="btn small" aria-expanded={kitsOpen} onClick={() => setKitsOpen((o) => !o)}>mes kits ({kits.length})</button>
+          </span>
+        </div>
+        {kitAsk?.id === '' && (
+          <div className="confirm-inline">
+            <p>Le kit en cours a des changements non sauvegardés. Commencer un nouveau kit quand même ?</p>
+            <div className="row" style={{ justifyContent: 'flex-start' }}>
+              <button type="button" className="btn small" onClick={newKit}>oui, nouveau kit</button>
+              <button type="button" className="btn small primary" onClick={() => { void saveKitNow().then(newKit); }}>sauvegarder d’abord</button>
+              <button type="button" className="btn small" onClick={() => setKitAsk(null)}>annuler</button>
+            </div>
+          </div>
+        )}
+        {kitsOpen && (
+          <section className="option" aria-label="Mes kits">
+            {kits.length === 0 ? <p className="label">Aucun kit sauvegardé. « sauvegarder » garde le kit en cours, avec ses touches et leurs réglages.</p> : (
+              <ul className="archives">
+                {kits.map((k) => (
+                  <li key={k.id}>
+                    <span>
+                      <strong>{k.name}</strong> · {k.cells.filter(Boolean).length} touches · {secs(k.seconds * SAMPLE_RATE)} · {new Date(k.updated).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' })}
+                      {k.id === savedId && <span className="label"> · ouvert</span>}
+                    </span>
+                    {kitAsk?.id === k.id ? (
+                      <span className="row">
+                        <span className="label">{kitAsk.what === 'open' ? 'Changements non sauvegardés : ouvrir quand même ?' : 'Supprimer ce kit ?'}</span>
+                        <button type="button" className="btn small" onClick={() => {
+                          if (kitAsk.what === 'open') openKit(k);
+                          else void deleteKit(k.id).then(() => { if (savedId === k.id) setSavedId(null); setKitAsk(null); return reloadKits(); });
+                        }}>oui</button>
+                        <button type="button" className="btn small" onClick={() => setKitAsk(null)}>non</button>
+                      </span>
+                    ) : (
+                      <span className="row">
+                        <button type="button" className="btn small primary" onClick={() => (dirty && k.id !== savedId ? setKitAsk({ id: k.id, what: 'open' }) : openKit(k))}>ouvrir</button>
+                        <button type="button" className="btn small" onClick={async () => {
+                          const v = window.prompt('Nom du kit', k.name);
+                          if (!v?.trim()) return;
+                          await saveKit({ ...k, name: v.trim().slice(0, 32) });
+                          if (k.id === savedId) { setName(v.trim().slice(0, 32)); setSavedSig(signature(v.trim().slice(0, 32), cells)); }
+                          await reloadKits();
+                        }}>renommer</button>
+                        <button type="button" className="btn small dashed" onClick={() => setKitAsk({ id: k.id, what: 'delete' })}>supprimer</button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="label">Les kits sont gardés dans ce navigateur, avec le son de chaque touche.</p>
+          </section>
+        )}
 
         <div className="budget">
           <div className="label row"><span>budget</span><span className={over12 ? 'bad' : ''}>{secs(total)} / 12 s · {filled} / 24 touches</span></div>
