@@ -1,4 +1,5 @@
 import { type SavedKit, deleteKit, listKits, saveKit } from './store';
+import { TrimWave, trimmed } from './TrimWave';
 import { onStopAudio } from './stopAudio';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { droppedFiles } from '../library/drag';
@@ -11,7 +12,8 @@ import { trimSilence } from '../core/trim';
 import { decodeMono44k } from './audio';
 import { MAX_SECONDS, STEMS, STEM_LABEL, type StemName, type StemProgress, separate } from './stems';
 
-interface Cell { name: string; raw: Int16Array; gainDb: number; reverse: boolean; x2: boolean }
+/** `start`/`end` : début et fin gardés du son d'origine (images), pour raccourcir un one-shot sans le couper pour de bon. */
+interface Cell { name: string; raw: Int16Array; gainDb: number; reverse: boolean; x2: boolean; start?: number; end?: number }
 
 const OCTAVE_DOWN = semitonesToPitch(-12);
 
@@ -136,7 +138,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
 
   const processed = useMemo(() => cells.map((c) => {
     if (!c) return null;
-    const p = process(c.raw, { gainDb: c.gainDb, reverse: c.reverse, normalize });
+    const p = process(trimmed(c.raw, c.start, c.end), { gainDb: c.gainDb, reverse: c.reverse, normalize });
     return c.x2 ? speedDouble(p) : p;
   }), [cells, normalize]);
   const pitch = cells.map((c) => (c?.x2 ? OCTAVE_DOWN : 0));
@@ -192,7 +194,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     setSel(start);
   };
 
-  const signature = (n: string, cs: (Cell | null)[]) => n + '§' + cs.map((c) => (c ? `${c.name}|${c.raw.length}|${c.gainDb}|${c.reverse}|${c.x2}` : '-')).join(',');
+  const signature = (n: string, cs: (Cell | null)[]) => n + '§' + cs.map((c) => (c ? `${c.name}|${c.raw.length}|${c.gainDb}|${c.reverse}|${c.x2}|${c.start ?? 0}|${c.end ?? c.raw.length}` : '-')).join(',');
   const filledCount = cells.filter(Boolean).length;
   const dirty = filledCount > 0 && signature(name, cells) !== savedSig;
 
@@ -602,6 +604,14 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
         <div className="detail-main">
           <div className="label">touche {sel + 1}</div>
           <h2 id="key-title">{c ? c.name : 'vide'}</h2>
+          {c && (
+            <TrimWave key={`${sel}:${c.raw.length}`} x={c.raw} start={c.start ?? 0} end={c.end ?? c.raw.length}
+              onChange={(start, end) => {
+                const next = { ...c, start: start > 0 ? start : undefined, end: end < c.raw.length ? end : undefined };
+                update({ start: next.start, end: next.end });
+                play(process(trimmed(c.raw, start, end), { gainDb: c.gainDb, reverse: c.reverse, normalize }));
+              }} />
+          )}
           {c ? (
             <div className="controls">
               <label className="field">gain : {c.gainDb > 0 ? '+' : ''}{c.gainDb} dB

@@ -41,7 +41,7 @@ export const savePack = (p: PackCopy) => run('packs', 'readwrite', (st) => { st.
 export const loadPacks = async () => new Map((await all<PackCopy>('packs')).map((p) => [p.path, p]));
 
 // -- kits sauvegardés ----------------------------------------------------------------------------------------------
-export interface SavedCell { name: string; raw: Int16Array; gainDb: number; reverse: boolean; x2: boolean }
+export interface SavedCell { name: string; raw: Int16Array; gainDb: number; reverse: boolean; x2: boolean; start?: number; end?: number }
 export interface SavedKit { id: string; name: string; created: string; updated: string; cells: (SavedCell | null)[]; seconds: number }
 export const listKits = async () => (await all<SavedKit>('kits')).sort((a, b) => b.updated.localeCompare(a.updated));
 export const saveKit = (k: SavedKit) => run('kits', 'readwrite', (st) => { st.put(k, k.id); });

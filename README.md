@@ -110,6 +110,10 @@ Onglet **bibliothèque**, ou bouton **navigateur** pour l’avoir à gauche du k
 - **Collections** 1 à 5 (touches 1 à 5, double-clic pour renommer).
 - **Glisser** un ou plusieurs sons sur une touche du kit ou un slot de l’OP-Z, **→ kit** pour remplir les touches libres, ou **→ synth** pour ouvrir le son dans l’onglet synth.
 
+## Raccourcir un son
+
+Dans le kit builder, la forme d'onde de la touche choisie a deux repères, **début** et **fin** : glisse-les pour garder seulement une partie du son (un clic les amène au plus proche, un double-clic remet tout). Ils s'aimantent au passage par zéro le plus proche pour couper sans clic (⌥ : au sample près), avec un fondu de 1,5 ms aux bords coupés. Le son d'origine reste entier : « tout le son » le remet. La durée de la touche et le budget de 12 s suivent ; les kits sauvegardés gardent les repères.
+
 ## Découper une touche
 
 Dans le kit builder, sélectionne une touche puis « découper cette touche » : les repères se posent sur ses attaques, ajustables à la main. « appliquer aux touches » met les tranches sur cette touche puis sur les touches libres qui suivent ; les autres touches ne bougent pas. Les tranches gardent le gain et le ×2 de la touche.

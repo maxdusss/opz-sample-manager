@@ -590,3 +590,11 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .roll-help { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .roll > .roll-scale, .roll > .roll-ruler, .roll > .roll-vel-row, .roll > .roll-help { flex: 0 0 auto; }
 .roll-scale { flex-wrap: wrap; overflow: visible; }
+.trim { display: flex; flex-direction: column; gap: 4px; max-width: 620px; }
+.trim-wave { width: 100%; height: 76px; border: 1px solid var(--ink); cursor: ew-resize; touch-action: none; display: block; }
+.trim-info { gap: 10px; }
+@media (max-height: 800px) { .trim-wave { height: 52px; } .kits .detail .controls { gap: 6px; } }
+@media (max-height: 800px) {
+  .trim-wave { height: 44px; }
+  .kits .detail .controls > .field:first-child { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 10px; }
+}
