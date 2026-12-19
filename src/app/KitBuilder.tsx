@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { droppedFiles } from '../library/drag';
 import { parseAif, toMono, writeAif } from '../core/aif';
 import { buildDrumKit } from '../core/kit';
 import { DRUM_MAX_FRAMES, DRUM_SLICES, SAMPLE_RATE, isDrum, markerToFrame, semitonesToPitch } from '../core/op1meta';
@@ -19,6 +20,8 @@ interface Props {
   busy: boolean;
   targets: (track: number) => KitTarget[];
   onSend: (data: Uint8Array, name: string, notes: string[], track: number, slot: number) => void;
+  /** Sons venus de la bibliothèque (bouton « → kit ») : posés sur les touches libres. */
+  incoming?: { files: File[]; nonce: number } | null;
 }
 
 const DRUM_TRACKS = ['kick', 'snare', 'perc', 'sample'];
@@ -44,7 +47,7 @@ const stemText = (p: StemProgress) => p.phase === 'download'
   ? `téléchargement du modèle (une seule fois) : ${Math.round(p.loaded / 1e6)} / ${Math.round(p.total / 1e6)} Mo`
   : p.phase === 'load' ? 'préparation du modèle…' : `séparation : ${Math.round(p.progress * 100)} %`;
 
-export function KitBuilder({ connected, busy, targets, onSend }: Props) {
+export function KitBuilder({ connected, busy, targets, onSend, incoming }: Props) {
   const [cells, setCells] = useState<(Cell | null)[]>(() => Array(DRUM_SLICES).fill(null));
   const [sel, setSel] = useState(0);
   const [name, setName] = useState('nouveau kit');
@@ -122,6 +125,27 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
     setCells(next);
     setSel(start);
   };
+
+  const cellsRef = useRef(cells);
+  cellsRef.current = cells;
+  useEffect(() => {
+    if (!incoming?.files.length) return;
+    void (async () => {
+      setNote(null);
+      const next = [...cellsRef.current];
+      const free = next.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0);
+      let k = 0;
+      for (const f of incoming.files) {
+        if (k >= free.length) { setNote('plus de touche libre : les sons en trop ont été ignorés'); break; }
+        try {
+          next[free[k]!] = { name: stem(f.name), raw: trimSilence(await decodeMono44k(f)).samples, gainDb: 0, reverse: false, x2: false };
+          k++;
+        } catch { setNote(`${f.name} : format illisible`); }
+      }
+      setCells(next);
+      if (free[0] !== undefined && k) setSel(free[0]);
+    })();
+  }, [incoming?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const importLong = async (f: File) => {
     setNote(null);
@@ -248,7 +272,7 @@ export function KitBuilder({ connected, busy, targets, onSend }: Props) {
               onClick={() => { setSel(i); if (processed[i]) play(processed[i]!, cell?.x2); }}
               onDragOver={(e) => { e.preventDefault(); setOver(i); }}
               onDragLeave={() => setOver(null)}
-              onDrop={(e) => { e.preventDefault(); setOver(null); void fillFrom(i, [...e.dataTransfer.files]); }}>
+              onDrop={async (e) => { e.preventDefault(); setOver(null); void fillFrom(i, await droppedFiles(e.dataTransfer)); }}>
               <span className="key-n">{i + 1}</span>
               <span className="key-name">{cell ? cell.name : '—'}</span>
               {cell && <span className="key-len">{secs(processed[i]!.length)}{cell.x2 ? ' · ×2' : ''}</span>}

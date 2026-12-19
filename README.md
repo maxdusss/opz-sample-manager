@@ -98,3 +98,14 @@ Bouton **backup** dans l’en-tête. Chaque backup est téléchargé en `.zip` d
 4. **Samples** (backup disque) : chaque sample avec son son peut être renvoyé dans son slot d’origine par l’envoi habituel.
 
 `plugs.json` n’est jamais réécrit.
+
+## Bibliothèque
+
+Onglet **bibliothèque**, ou bouton **navigateur** pour l’avoir à gauche du kit builder et des slots (comme le navigateur d’Ableton).
+
+- **Dossiers** : « + ajouter » un dossier de ton disque. Chrome garde l’accès (un clic « autoriser » peut être demandé à une nouvelle session). sample/z ne fait que lire : rien n’est modifié, déplacé ni copié.
+- **Navigation au clavier** : flèches haut/bas, droite pour ouvrir un dossier, gauche pour le fermer ou remonter, espace ou entrée pour écouter, Cmd+F pour chercher. Shift ou Cmd + clic : plusieurs sons.
+- **Préécoute** automatique à la sélection (désactivable), forme d’onde.
+- **Recherche** sur tous les dossiers (tous les mots, accents ignorés) ; **filtres** de format et de durée (≤ 12 s pour un kit, ≤ 6 s pour un sample synth). Les durées wav/aif sont lues dans l’en-tête, les autres à la première écoute.
+- **Collections** 1 à 5 (touches 1 à 5, double-clic pour renommer).
+- **Glisser** un ou plusieurs sons sur une touche du kit ou un slot de l’OP-Z, ou **→ kit** pour remplir les touches libres.

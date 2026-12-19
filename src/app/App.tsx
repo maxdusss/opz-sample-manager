@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { droppedFiles } from '../library/drag';
 import {
   type Doc, FakeOpz, Opz, PLUGS, SLOTS, VirtualTransport, defaultFiles, dumps, loads, utf8,
 } from '../vendor/opz-core/index.ts';
@@ -10,6 +11,7 @@ import { IdbBackupStore } from './backups';
 import { KIND_LABEL, type SlotView, TRACKS, counts, slotGrid } from './model';
 import { KitBuilder, type KitTarget } from './KitBuilder';
 import { BackupPanel } from './BackupPanel';
+import { Library } from './Library';
 
 type Conn = 'off' | 'connecting' | 'live' | 'demo';
 
@@ -22,7 +24,10 @@ interface Ask { summary: string; warnings: string[]; notes: string[]; resolve: (
 
 export function App() {
   const [conn, setConn] = useState<Conn>('off');
-  const [tab, setTab] = useState<'appareil' | 'kits'>('appareil');
+  const [tab, setTab] = useState<'appareil' | 'kits' | 'bibliothèque'>('appareil');
+  const [browser, setBrowser] = useState(() => localStorage.getItem('samplez-browser') === '1');
+  const [incoming, setIncoming] = useState<{ files: File[]; nonce: number } | null>(null);
+  useEffect(() => { localStorage.setItem('samplez-browser', browser ? '1' : '0'); }, [browser]);
   const [synthX2, setSynthX2] = useState(false);
   const [showBackup, setShowBackup] = useState(false);
   const [plugs, setPlugs] = useState<Doc | null>(null);
@@ -202,7 +207,11 @@ export function App() {
           <button type="button" className="tab" aria-current={tab === 'appareil' ? 'page' : undefined} onClick={() => setTab('appareil')}>appareil</button>
           <button type="button" className="tab" aria-current={tab === 'kits' ? 'page' : undefined} onClick={() => setTab('kits')}>kits</button>
           <span className="tab muted" title="bientôt">synth</span>
-          <span className="tab muted" title="bientôt">bibliothèque</span>
+          <button type="button" className="tab" aria-current={tab === 'bibliothèque' ? 'page' : undefined} onClick={() => setTab('bibliothèque')}>bibliothèque</button>
+          {tab !== 'bibliothèque' && (
+            <button type="button" className="chip browser-toggle" aria-pressed={browser} onClick={() => setBrowser((b) => !b)}
+              title="Afficher la bibliothèque à gauche">navigateur</button>
+          )}
         </nav>
         <div className="status">
           <button type="button" className="btn" onClick={() => setShowBackup(true)}>backup</button>
@@ -217,9 +226,15 @@ export function App() {
         </div>
       </header>
 
+      <div className={`workspace ${tab === 'bibliothèque' ? 'lib-full' : browser ? 'lib-side' : 'lib-hidden'}`}>
+      <div className="lib-pane">
+        <Library mode={tab === 'bibliothèque' ? 'full' : 'side'}
+          onAddToKit={(files) => { setIncoming({ files, nonce: Date.now() }); setTab('kits'); }} />
+      </div>
+      <div className="content">
       {tab === 'kits' && (
         <div className="layout">
-          <KitBuilder connected={!!plugs && !!slots} busy={!!busy} targets={kitTargets}
+          <KitBuilder connected={!!plugs && !!slots} busy={!!busy} targets={kitTargets} incoming={incoming}
             onSend={(data, name, notes, t, slot) => void sendPrepared({ data, name, notes }, t, slot)} />
         </div>
       )}
@@ -273,7 +288,7 @@ export function App() {
                     onClick={() => setSel(s.slot)}
                     onDragOver={(e) => { if (!s.locked) { e.preventDefault(); setDragOver(s.slot); } }}
                     onDragLeave={() => setDragOver(null)}
-                    onDrop={(e) => { e.preventDefault(); setDragOver(null); void send([...e.dataTransfer.files], s.slot); }}>
+                    onDrop={async (e) => { e.preventDefault(); setDragOver(null); void send(await droppedFiles(e.dataTransfer), s.slot); }}>
                     <span className="card-top"><span>{s.slot}</span>{s.locked && <Lock />}</span>
                     <span className="card-bottom">
                       <span className="kind">{KIND_LABEL[s.kind]}</span>
@@ -303,7 +318,7 @@ export function App() {
                       className={`drop ${dragOver === -1 ? 'over' : ''}`}
                       onDragOver={(e) => { e.preventDefault(); setDragOver(-1); }}
                       onDragLeave={() => setDragOver(null)}
-                      onDrop={(e) => { e.preventDefault(); setDragOver(null); void send([...e.dataTransfer.files], current.slot); }}>
+                      onDrop={async (e) => { e.preventDefault(); setDragOver(null); void send(await droppedFiles(e.dataTransfer), current.slot); }}>
                       {current.kind !== 'empty' && <p className="label">Remplacer « {current.name} » :</p>}
                       <p><strong>Glisse {isDrumTrack ? 'un ou plusieurs sons (un par touche, 24 au plus, 12 s en tout)' : `un son (${synthX2 ? '12' : '6'} s au plus)`}</strong>, ou un .aif OP-1 tout prêt.</p>
                       {!isDrumTrack && (
@@ -356,6 +371,8 @@ export function App() {
           </main>
         </div>
       )}
+      </div>
+      </div>
 
       {showBackup && (
         <BackupPanel opz={plugs ? opz.current : null} busy={!!busy} setBusy={setBusy} onClose={() => setShowBackup(false)}
