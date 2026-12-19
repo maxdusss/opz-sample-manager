@@ -543,3 +543,30 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .roll-scale > * { flex: 0 0 auto; }
 .roll-scale select { min-height: 0; height: 28px; width: auto; }
 .roll-scale .btn.small { min-height: 28px; }
+
+/* -- couleurs des molettes de l'OP-Z ------------------------------------------------------------------------------ */
+:root { --opz-green: #1faa4d; --opz-blue: #1f6fe0; --opz-yellow: #f2c200; --opz-red: #ec3b2f; }
+.knob.dial-green input[type=range] { accent-color: var(--opz-green); }
+.knob.dial-blue input[type=range] { accent-color: var(--opz-blue); }
+.knob.dial-yellow input[type=range] { accent-color: var(--opz-yellow); }
+.knob.dial-red input[type=range] { accent-color: var(--opz-red); }
+.knob[class*="dial-"] > .row > span:first-child::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  margin-right: 5px; vertical-align: 1px; background: var(--dial); }
+.knob.dial-green { --dial: var(--opz-green); } .knob.dial-blue { --dial: var(--opz-blue); }
+.knob.dial-yellow { --dial: var(--opz-yellow); } .knob.dial-red { --dial: var(--opz-red); }
+.page-led { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0;
+  border: 1px solid var(--ink); }
+.page-led.white { background: #fff; } .page-led.green { background: var(--opz-green); border-color: var(--opz-green); }
+.page-led.blue { background: var(--opz-blue); border-color: var(--opz-blue); } .page-led.yellow { background: var(--opz-yellow); border-color: #c9a100; }
+/* curseurs dessinés à la main : la même teinte pour toutes les molettes (Chrome assombrit sinon les couleurs claires) */
+.screen-sound .knob:not([class*="dial-"]) { --dial: var(--ink); }
+.screen-sound .knob input[type=range] { -webkit-appearance: none; appearance: none; height: 16px; background: transparent; cursor: pointer; }
+.screen-sound .knob input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; border: 1px solid #cfcfcf;
+  background: linear-gradient(to right, var(--dial) 0 var(--pct, 0%), #f1f1f1 var(--pct, 0%)); }
+.screen-sound .knob input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px;
+  border-radius: 50%; background: var(--dial); border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--dial); }
+.screen-sound .knob input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: #f1f1f1; border: 1px solid #cfcfcf; }
+.screen-sound .knob input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--dial); }
+.screen-sound .knob input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--dial); border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--dial); }
+.screen-sound .knob input[type=range]:disabled { opacity: .45; cursor: default; }
+.screen-sound .knob input[type=range]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

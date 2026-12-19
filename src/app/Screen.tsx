@@ -16,13 +16,18 @@ interface Props {
 }
 
 const TRACK_LABELS = ['kick', 'snare', 'perc', 'sample', 'bass', 'lead', 'arp', 'chord', 'fx 1', 'fx 2', 'tape', 'master', 'perform', 'module', 'lights', 'motion'];
-const PAGES: { title: string; params: proj.Param[] }[] = [
-  { title: 'sons', params: ['p1', 'p2', 'filter', 'resonance'] },
-  { title: 'enveloppe', params: ['attack', 'decay', 'sustain', 'release'] },
-  { title: 'LFO', params: ['lfo_depth', 'lfo_speed', 'lfo_value', 'lfo_shape'] },
-  { title: 'mix', params: ['fx1', 'fx2', 'pan', 'level'] },
-  { title: 'jeu', params: ['portamento', 'note_style'] },
+/** Les pages de l'OP-Z : la couleur de la lumière de page (Maj), puis les molettes verte, bleue, jaune et rouge dans
+ *  l'ordre (guide de TE, « parameter pages »). « jeu » n'est pas une page des molettes. */
+const PAGES: { title: string; led: string | null; params: proj.Param[] }[] = [
+  { title: 'sons', led: 'white', params: ['p1', 'p2', 'filter', 'resonance'] },
+  { title: 'enveloppe', led: 'green', params: ['attack', 'decay', 'sustain', 'release'] },
+  { title: 'LFO', led: 'blue', params: ['lfo_depth', 'lfo_speed', 'lfo_value', 'lfo_shape'] },
+  { title: 'mix', led: 'yellow', params: ['fx1', 'fx2', 'pan', 'level'] },
+  { title: 'jeu', led: null, params: ['portamento', 'note_style'] },
 ];
+const DIALS = ['green', 'blue', 'yellow', 'red'] as const;
+const DIAL_NAME = { green: 'molette verte', blue: 'molette bleue', yellow: 'molette jaune', red: 'molette rouge' };
+const LED_NAME: Record<string, string> = { white: 'lumière blanche', green: 'lumière verte', blue: 'lumière bleue', yellow: 'lumière jaune' };
 const PARAM_LABEL: Record<string, string> = {
   p1: 'P1', p2: 'P2', filter: 'filtre', resonance: 'résonance', attack: 'attaque', decay: 'déclin', sustain: 'maintien',
   release: 'relâche', lfo_depth: 'profondeur', lfo_speed: 'vitesse', lfo_value: 'destination', lfo_shape: 'forme',
@@ -300,13 +305,17 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
             <h2>son <span className="label">· {TRACK_LABELS[sel]}</span></h2>
             {!values ? <p className="label">—</p> : PAGES.map((page) => (
               <fieldset key={page.title} className="page">
-                <legend>{page.title}</legend>
-                {page.params.map((param) => {
+                <legend>
+                  {page.led && <span className={`page-led ${page.led}`} title={`page ${LED_NAME[page.led]}`} aria-hidden="true" />}
+                  {page.title}
+                </legend>
+                {page.params.map((param, i) => {
                   const v = values[proj.PARAMS.indexOf(param)] ?? 0;
+                  const dial = page.led ? DIALS[i]! : null;
                   return (
-                    <label key={param} className="knob">
+                    <label key={param} className={`knob ${dial ? `dial-${dial}` : ''}`} title={dial ? DIAL_NAME[dial] : undefined}>
                       <span className="row"><span>{PARAM_LABEL[param]}</span><span className="label">{v}</span></span>
-                      <input type="range" min={0} max={255} value={v} disabled={!editable}
+                      <input type="range" min={0} max={255} value={v} disabled={!editable} style={{ ['--pct' as string]: `${(v / 255) * 100}%` }}
                         onChange={(e) => edit(sel, param, Number(e.target.value))} />
                     </label>
                   );
