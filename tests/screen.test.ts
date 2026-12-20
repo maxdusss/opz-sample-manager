@@ -111,4 +111,45 @@ describe('écran OP-Z', () => {
     expect(s.state.changed).toBe(false);
     await s.stop();
   });
+
+  it('applique les modifications faites sur l’OP-Z (`$02`) sans relire le projet', async () => {
+    const dev = new FakeOpz(defaultFiles());
+    const t = new VirtualTransport(dev);
+    const s = new ScreenSession(t, () => {}, () => {}, () => t.clock() * 1000, () => new Promise((r) => setTimeout(r, 0)));
+    s.start();
+    await runUntil(s, () => s.state.bank !== null, 4000);
+    const pat = s.state.address! & 0x0f, reads = dev.banksSent;
+    dev.deviceEdit(pat, (p) => { p.setNotes(pat, 4, 3, [{ note: 41, velocity: 99, duration: 3100 }]); p.setTrack(pat, 4, { step_count: 9 }); });
+    await runUntil(s, () => s.state.deltas > 0, 3000);
+    const seen = new proj.Project(undefined, s.state.bank!);
+    expect(seen.notes(pat, 4, 3)[0]?.note).toBe(41);
+    expect(seen.track(pat, 4).step_count).toBe(9);
+    expect(dev.banksSent).toBe(reads); // rien relu
+    expect(s.state.changed).toBe(false);
+    // une opération qu'on ne rejoue pas (effacer une piste) : relecture
+    dev.deviceOperation(1);
+    await runUntil(s, () => dev.banksSent > reads, 8000);
+    expect(new proj.Project(undefined, s.state.bank!).notes(pat, 4, 3)[0]?.note).toBe(41);
+    // les modifications qui suivent la relecture continuent depuis son numéro
+    dev.deviceEdit(pat, (p) => p.setNotes(pat, 4, 5, [{ note: 43, velocity: 99, duration: 3100 }]));
+    await runUntil(s, () => new proj.Project(undefined, s.state.bank!).notes(pat, 4, 5).length === 1, 3000);
+    await s.stop();
+  });
+
+  it('lit la lecture, la piste active, les pas et la page de l’OP-Z', async () => {
+    const dev = new FakeOpz(defaultFiles());
+    const t = new VirtualTransport(dev);
+    const s = new ScreenSession(t, () => {}, () => {}, () => t.clock() * 1000, () => new Promise((r) => setTimeout(r, 0)));
+    s.start();
+    await runUntil(s, () => s.state.bank !== null, 4000);
+    dev.devicePlay(true, 5);
+    dev.devicePosition(Array.from({ length: 16 }, (_, i) => (i === 4 ? 2 : 7)));
+    dev.devicePage(2);
+    await runUntil(s, () => s.state.page === 2 && s.state.positions !== null && s.state.play !== null, 3000);
+    expect(s.state.play).toEqual({ playing: true, track: 5 });
+    expect(s.state.positions!.steps[4]).toBe(2);
+    expect(s.state.positions!.steps[0]).toBe(7);
+    expect(s.playing).toBe(true);
+    await s.stop();
+  });
 });

@@ -205,13 +205,52 @@ export class FakeOpz implements Transport {
   project = 8;
   pattern = 2;
   /** The bank transfer in progress. */
-  bankOut: { chunks: Uint8Array[]; next: number } | null = null;
+  bankOut: { chunks: Uint8Array[]; next: number; transfer: number } | null = null;
   banksSent = 0;
   /** Banks written by the host (`$09`/`$0A`), by project: RAM only, as on the device (research/patterns.md §5). */
   ram = new Map<number, Uint8Array>();
   /** The host's bank upload in progress, and the uploads applied. */
   bankIn: { transfer: number; chunks: Uint8Array[] } | null = null;
   banksReceived = 0;
+  /** The master's change counter: a bank transfer carries it, each `$02` record takes the next number. */
+  stamp = BANK_TRANSFER;
+
+  /** An edit made on the device (keys, knobs): applied to the open project in RAM and sent as `$02` records, type 0,
+   *  one per changed run of bytes (at most 255 each), as the master's `sendDelta` does (zoon's protocol notes). */
+  deviceEdit(pattern: number, edit: (p: Project) => void): void {
+    const before = this.activeProject();
+    const after = new Project(before.glob, before.bank.slice());
+    edit(after);
+    this.ram.set(this.project, after.bank);
+    const base = pattern * PATTERN_SIZE, a = before.bank, b = after.bank;
+    const records: Uint8Array[] = [];
+    for (let i = 0; i < PATTERN_SIZE;) {
+      if (a[base + i] === b[base + i]) { i++; continue; }
+      let j = i;
+      while (j < PATTERN_SIZE && j - i < 255 && a[base + j] !== b[base + j]) j++;
+      this.stamp = (this.stamp + 1) & 0xffff;
+      records.push(concat(u16le(this.stamp), u16le(i), Uint8Array.of(this.project * 16 + pattern, j - i, 0), b.slice(base + i, base + j)));
+      i = j;
+    }
+    if (records.length && this.stateLive()) this.out.push(frame(0x02, concat(...records)));
+  }
+
+  /** An operation a replica doesn't replay (type 1–6, e.g. clear a track): only its number goes out. */
+  deviceOperation(type: number): void {
+    this.stamp = (this.stamp + 1) & 0xffff;
+    if (this.stateLive()) this.out.push(frame(0x02, concat(u16le(this.stamp), u16le(0), Uint8Array.of(this.address(), 0, type))));
+  }
+
+  /** `$03` PlayState, `$05` PositionState, `$06` UiState, as the master sends them when they change. */
+  devicePlay(playing: boolean, track: number): void {
+    if (this.stateLive()) this.out.push(frame(0x03, Uint8Array.of(0, (track & 0x0f) | (playing ? 0x10 : 0))));
+  }
+  devicePosition(steps: number[]): void {
+    if (this.stateLive()) this.out.push(frame(0x05, Uint8Array.of(...steps.map((s) => (s & 0x0f) << 4), (steps[0] ?? 0) & 0x0f)));
+  }
+  devicePage(page: number): void {
+    if (this.stateLive()) this.out.push(frame(0x06, Uint8Array.of((page & 3) << 6, 0x1f, 0x1f, 0)));
+  }
   now = 0;
   lastHello: number | null = null;
   sounds: number[][] = Array.from({ length: 16 }, () => [...DEFAULT_SOUND]);
@@ -387,7 +426,7 @@ export class FakeOpz implements Transport {
     const z = bankStream(this.activeProject().bank);
     const chunks: Uint8Array[] = [];
     for (let i = 0; i < z.length; i += BANK_CHUNK) chunks.push(z.subarray(i, i + BANK_CHUNK));
-    this.bankOut = { chunks, next: 0 };
+    this.bankOut = { chunks, next: 0, transfer: this.stamp };
     this.banksSent += 1;
     this.sendBankPart();
   }
@@ -396,7 +435,7 @@ export class FakeOpz implements Transport {
     const tx = this.bankOut!;
     const index = tx.next;
     const last = index === tx.chunks.length - 1;
-    this.out.push(frame(last ? 0x0a : 0x09, concat(u16le(this.address()), u16le(BANK_TRANSFER), u16le(index),
+    this.out.push(frame(last ? 0x0a : 0x09, concat(u16le(this.address()), u16le(tx.transfer), u16le(index),
       tx.chunks[index])));
     tx.next += 1;
     if (last) this.bankOut = null;
@@ -432,7 +471,7 @@ export class FakeOpz implements Transport {
   /** The host acks a bank part. */
   protected on0b(p: Uint8Array): void {
     const tx = this.bankOut;
-    if (!this.stateLive() || tx === null || p.length !== 8 || readU16le(p, 4) !== BANK_TRANSFER
+    if (!this.stateLive() || tx === null || p.length !== 8 || readU16le(p, 4) !== tx.transfer
       || readU16le(p, 6) !== tx.next - 1) return;
     this.sendBankPart();
   }

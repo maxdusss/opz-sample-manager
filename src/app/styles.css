@@ -598,3 +598,8 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
   .trim-wave { height: 44px; }
   .kits .detail .controls > .field:first-child { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 10px; }
 }
+/* la page des molettes active sur l'OP-Z (`$06`) */
+.screen-sound .page { border-left: 3px solid transparent; padding-left: 8px; transition: border-color .15s; }
+.screen-sound .page.page-on { border-left-color: var(--ink); }
+.screen-sound .page.page-on legend { background: var(--ink); color: var(--paper); padding: 0 6px; }
+.screen-sound .page.page-on legend .page-led { border-color: var(--paper); }

@@ -91,7 +91,9 @@ export function App() {
       let transport;
       let clock: (() => number) | undefined;
       if (demo) {
-        const vt = new VirtualTransport(new FakeOpz(demoFiles()));
+        const fake = new FakeOpz(demoFiles());
+        (window as unknown as { samplezDemo?: FakeOpz }).samplezDemo = fake; // pour essayer l'écran depuis la console
+        const vt = new VirtualTransport(fake);
         transport = vt;
         clock = vt.clock;
       } else {

@@ -80,8 +80,22 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   // Les compteurs de l'horloge vivent hors du rendu : l'abonnement est refait à chaque rendu (il lit `follow`).
   const clock = useRef({ clocks: 0, last: 0, interval: 0, at: 0, synced: false });
   const [noteAt, setNoteAt] = useState(0);
-  playingRef.current = transport.playing;
-  useEffect(() => { session.current?.setPlaying(transport.playing); }, [transport.playing]);
+  // Lecture : l'état de l'OP-Z (`$03`) d'abord, l'horloge MIDI sinon.
+  const playing = state?.play ? state.play.playing : transport.playing;
+  playingRef.current = playing;
+  useEffect(() => { if (!state?.play) session.current?.setPlaying(transport.playing); }, [transport.playing, state?.play]);
+  // La piste active de l'OP-Z (`$03`) : suivie comme les molettes.
+  const activeTrack = state?.play?.track;
+  useEffect(() => { if (follow && activeTrack != null) setSel(activeTrack); }, [activeTrack, follow]);
+  // `$05` donne le pas de chaque piste ; l'horloge fait avancer entre deux corrections.
+  const posClocks = useRef(0);
+  useEffect(() => { posClocks.current = clock.current.clocks; }, [state?.positions]);
+  const stepOf = (t: number, n: number, m: number) => {
+    if (!playing || !m) return -1;
+    const pos = state?.positions;
+    if (pos) return (pos.steps[t]! + Math.floor(Math.max(0, transport.clocks - posClocks.current) / 6 / m)) % n;
+    return Math.floor(transport.clocks / 6 / m) % n;
+  };
 
   useEffect(() => {
     if (!active) return;
@@ -185,16 +199,16 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   const stepCount = track ? Math.max(1, Math.min(16, track.step_count || 16)) : 16;
   // Longueur de pas : ×1 à ×8, ×16 (octet 9), déclenchée par un trig (octet 10, pas de tête de lecture).
   const mult = track ? stepMultiplier(track.step_length) : 1;
-  const playStep = transport.playing && mult ? Math.floor(transport.clocks / 6 / mult) % stepCount : -1;
+  const playStep = stepOf(sel, stepCount, mult);
   const values = sound(sel);
   const readAgo = state?.readAt ? Math.max(0, Math.round((now - state.readAt) / 1000)) : null;
   const status = paused ? 'en pause : un échange de fichiers est en cours'
     : !state?.connected ? 'connexion à l’OP-Z…'
       : state.reading ? 'lecture du projet…'
-        : state.changed ? (transport.playing ? 'modifié sur l’OP-Z : relu à l’arrêt' : 'modifications sur l’OP-Z : relecture…')
+        : state.changed ? (playing ? 'modifié sur l’OP-Z : relu à l’arrêt' : 'modifications sur l’OP-Z : relecture…')
           : readAgo !== null ? `à jour${readAgo > 2 ? ` (lu il y a ${readAgo} s)` : ''}` : 'en attente du projet…';
   const editable = !!project && !paused && !!state?.connected;
-  const playPos = transport.playing && mult ? (transport.clocks / 6 / mult) % stepCount : null;
+  const playPos = playStep >= 0 ? playStep : null;
   const writeStatus = state?.writing === 'pending' ? 'notes à envoyer…' : state?.writing === 'sending' ? 'envoi des notes…'
     : state?.writing === 'checking' ? 'vérification…' : null;
 
@@ -208,7 +222,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
           {state?.project != null && <span>projet <strong>{state.project + 1}</strong></span>}
           <span>pattern <strong>{pat + 1}</strong></span>
           <span>tempo <strong>{transport.bpm ? Math.round(transport.bpm) : '—'}</strong></span>
-          <span>{transport.playing ? '▶ lecture' : '■ arrêt'}</span>
+          <span>{playing ? '▶ lecture' : '■ arrêt'}</span>
         </span>
         {!demo && state?.connected && !clock.current.at && Date.now() - noteAt < 4000 && (
           <span className="label screen-hint" title="Réglages MIDI de l’OP-Z (manuel p.57) : tiens tempo + écran ; la touche 5 active l’envoi de l’horloge (clock out).">
@@ -303,7 +317,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
                   <button key={t} type="button" className={`ov-row ${t === sel ? 'sel' : ''}`} onClick={() => setSel(t)} aria-label={label}>
                     <span className="ov-name">{label}</span>
                     {Array.from({ length: 16 }, (_, s) => (
-                      <span key={s} className={`ov ${s >= n ? 'off' : ''} ${project.notes(pat, t, s).length ? 'on' : ''} ${transport.playing && s === Math.floor(transport.clocks / 6) % n ? 'now' : ''}`} />
+                      <span key={s} className={`ov ${s >= n ? 'off' : ''} ${project.notes(pat, t, s).length ? 'on' : ''} ${s === stepOf(t, n, stepMultiplier(project.track(pat, t).step_length)) ? 'now' : ''}`} />
                     ))}
                   </button>
                 );
@@ -323,8 +337,9 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
 
           <section className="screen-sound" aria-label={`Son de ${TRACK_LABELS[sel]}`}>
             <h2>son <span className="label">· {TRACK_LABELS[sel]}</span></h2>
-            {!values ? <p className="label">—</p> : PAGES.map((page) => (
-              <fieldset key={page.title} className="page">
+            {!values ? <p className="label">—</p> : PAGES.map((page, pi) => (
+              <fieldset key={page.title} className={`page ${pi < 4 && state?.page === pi ? 'page-on' : ''}`}
+                title={pi < 4 && state?.page === pi ? 'la page des molettes en ce moment sur l’OP-Z' : undefined}>
                 <legend>
                   {page.led && <span className={`page-led ${page.led}`} title={`page ${LED_NAME[page.led]}`} aria-hidden="true" />}
                   {page.title}

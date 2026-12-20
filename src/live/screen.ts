@@ -4,11 +4,16 @@
 //   hello `$00` chaque seconde  ->  `$01` ; au premier : `$07` (pattern et projet en cours) et la partie 0 de la banque
 //   du projet actif (16 patterns, 342 272 octets compressés) ; chaque partie suivante arrive après notre `$0B`.
 //   `$08` : l'OP-Z renvoie toute la banque (lecture seule).
-//   `$02` : l'OP-Z prévient à chaque modification (format non décodé) ; on relit alors la banque, une fois que ça se calme.
+//   `$02` : les modifications de pattern, en petits morceaux numérotés (`u16 numéro, u16 décalage, u8 adresse du
+//   pattern, u8 longueur, u8 type` + les octets) : type 0 = écrire ces octets ; on les applique à notre copie, sans
+//   relire tout le projet. Un numéro manquant ou un autre type (effacer une piste, copier un pattern…) : relecture.
+//   `$03` lecture et piste active · `$05` le pas de chaque piste · `$06` la page des molettes · `$0E` de l'OP-Z : le
+//   son d'une piste dont une molette a tourné. (Notes de zoon, dev/docs/protocol.md, d'après le code de l'app de TE.)
 //   `$0E` (piste + 18 octets) : change le son de la piste dans le pattern actif (prouvé sur l'appareil, notes d'OP-FREE).
 //   `$09`/`$0A` envoyés par nous : remplacent les patterns 1…N du projet actif, en mémoire (prouvé, notes d'OP-FREE) ;
 //   l'OP-Z accuse chaque partie avec `$0B`, refuse une partie fautive avec `$08 FF FF FF FF`. Règles (patterns.md §7.8) :
 //   patterns entiers, au plus 65 504 octets compressés, le projet pris à l'adresse de l'OP-Z, relu ensuite par `$08`.
+//   Cet envoi ne marque pas le projet à enregistrer (notes de zoon) : il reste en mémoire ; à vérifier sur l'appareil.
 //
 // La session partage le port MIDI avec le service de fichiers : elle doit être arrêtée pendant un push ou un backup.
 
@@ -17,6 +22,9 @@ import {
   BANK_CHUNK, type Transport, project as proj, bankAckFrame, bankRequestFrame, concat, decodeFrame, decompress, frame,
   readU16le, soundFrame, stateSyncClientHello, u16le,
 } from '../vendor/opz-core/index.ts';
+
+/** Le son des 16 pistes dans un pattern : 18 octets par piste, à partir de cet octet. */
+const SOUND_AT = 21_056;
 
 /** Au-delà, le décalage 16 bits des parties reçues par l'OP-Z reboucle sur le début (patterns.md §5). */
 export const MAX_UPLOAD = 65_504;
@@ -67,11 +75,41 @@ export interface ScreenState {
   writing: WriteState;
   writeError: string | null;
   canUndo: boolean;
+  /** `$03` : la lecture et la piste active de l'OP-Z. */
+  play: { playing: boolean; track: number } | null;
+  /** `$05` : le pas en cours de chaque piste (0-15), reçu à `at` (performance.now). */
+  positions: { steps: number[]; at: number } | null;
+  /** `$06` : la page des molettes (0 sons, 1 enveloppe, 2 LFO, 3 mix). */
+  page: number | null;
+  /** Modifications appliquées sans relire le projet. */
+  deltas: number;
+}
+
+/** Un morceau de `$02`. */
+export interface Delta { stamp: number; offset: number; address: number; type: number; data: Uint8Array }
+
+/** Les morceaux d'un `$02`, ou null s'il est mal formé. */
+export function decodeDeltas(p: Uint8Array): Delta[] | null {
+  const out: Delta[] = [];
+  for (let at = 0; at < p.length;) {
+    if (at + 7 > p.length) return null;
+    const n = p[at + 5]!;
+    if (at + 7 + n > p.length) return null;
+    out.push({ stamp: readU16le(p, at), offset: readU16le(p, at + 2), address: p[at + 4]!, type: p[at + 6]!, data: p.slice(at + 7, at + 7 + n) });
+    at += 7 + n;
+  }
+  return out;
+}
+
+/** Un morceau de `$02`, tel que l'OP-Z l'écrit (pour l'OP-Z simulé et les tests). */
+export function encodeDelta(d: Delta): Uint8Array {
+  return concat(u16le(d.stamp & 0xffff), u16le(d.offset), Uint8Array.of(d.address, d.data.length, d.type), d.data);
 }
 
 export class ScreenSession {
   state: ScreenState = { connected: false, bank: null, address: null, pattern: null, project: null, readAt: null, reading: false,
-    changed: false, writing: 'idle', writeError: null, canUndo: false };
+    changed: false, writing: 'idle', writeError: null, canUndo: false,
+    play: null, positions: null, page: null, deltas: 0 };
   private running = false;
   private loopDone: Promise<void> | null = null;
   private lastHello = 0;
@@ -87,6 +125,11 @@ export class ScreenSession {
   private asked = false;
   /** La dernière banque lue sur l'OP-Z ; `state.bank` y ajoute les modifications pas encore envoyées. */
   private device: Uint8Array | null = null;
+  /** Le numéro de la dernière modification contenue dans `device` (celui du transfert, puis des `$02`). */
+  private stamp: number | null = null;
+  /** Les `$02` reçus pendant qu'une banque arrive : plus récents qu'elle, appliqués par-dessus. */
+  private pending: Delta[] = [];
+  private bankProject = -1;
   private queue: NoteEdit[] = [];
   private lastEdit = 0;
   private undos: Snapshot[] = [];
@@ -214,9 +257,39 @@ export class ScreenSession {
           // déjà ouverte, on la demande (lecture seule).
           if (!this.state.bank && !this.rx && !this.asked) { this.asked = true; this.wantRefresh = true; }
           break;
-        case 0x02:
-          this.lastChange = this.clock();
-          if (!this.state.changed) this.emit({ changed: true });
+        case 0x02: {
+          const ds = decodeDeltas(f.payload);
+          if (!ds) { this.outOfStep(); break; }
+          if (this.rx || !this.device) { this.pending.push(...ds); if (this.pending.length > 4096) this.pending.splice(0, this.pending.length - 4096); break; }
+          this.applyDeltas(ds);
+          break;
+        }
+        case 0x03:
+          if (f.payload.length === 2) {
+            const play = { playing: (f.payload[1]! & 0x10) !== 0, track: f.payload[1]! & 0x0f };
+            if (play.playing !== this.state.play?.playing || play.track !== this.state.play?.track) {
+              this.playing = play.playing;
+              this.emit({ play });
+            }
+          }
+          break;
+        case 0x05:
+          if (f.payload.length === 17) this.emit({ positions: { steps: Array.from(f.payload.subarray(0, 16), (b) => b >> 4), at: performance.now() } });
+          break;
+        case 0x06:
+          if (f.payload.length === 4) {
+            const page = (readU16le(f.payload, 0) >> 6) & 3;
+            if (page !== this.state.page) this.emit({ page });
+          }
+          break;
+        case 0x0e:
+          // Une molette a tourné sur l'OP-Z : le son de la piste dans le pattern en cours.
+          if (f.payload.length === 19 && this.device && this.state.pattern != null && f.payload[0]! < 16) {
+            const at = this.state.pattern * proj.PATTERN_SIZE + SOUND_AT + 18 * f.payload[0]!;
+            this.device = this.device.slice();
+            this.device.set(f.payload.subarray(1), at);
+            this.emit({ bank: this.withQueue(this.device) });
+          }
           break;
         case 0x07:
           if (f.payload.length === 20) {
@@ -232,6 +305,32 @@ export class ScreenSession {
           break;
       }
     }
+  }
+
+  /** Applique les `$02` à la banque, dans l'ordre de leurs numéros. Un trou ou une opération qu'on ne rejoue pas :
+   *  la copie n'est plus sûre, on la relira (à l'arrêt). */
+  private applyDeltas(ds: Delta[]) {
+    if (!this.device || this.stamp === null) return;
+    let bank: Uint8Array | null = null, n = 0;
+    for (const d of ds) {
+      if (((this.stamp - d.stamp) & 0xffff) < 0x8000) continue; // déjà dans la banque
+      if (d.stamp !== ((this.stamp + 1) & 0xffff) || d.type !== 0 || d.offset + d.data.length > proj.PATTERN_SIZE) { this.outOfStep(); break; }
+      this.stamp = d.stamp;
+      if (d.address >> 4 !== this.bankProject) continue; // un autre projet
+      bank ??= this.device.slice();
+      bank.set(d.data, (d.address & 0x0f) * proj.PATTERN_SIZE + d.offset);
+      n++;
+    }
+    if (bank) {
+      this.device = bank;
+      this.emit({ bank: this.withQueue(bank), deltas: this.state.deltas + n, readAt: Date.now() });
+    }
+  }
+
+  /** Notre copie a manqué quelque chose : relecture, comme avant (pas pendant la lecture). */
+  private outOfStep() {
+    this.lastChange = this.clock();
+    if (!this.state.changed) this.emit({ changed: true });
   }
 
   private async part(final: boolean, p: Uint8Array) {
@@ -254,6 +353,15 @@ export class ScreenSession {
     try { bank = decompress(z, proj.BANK_SIZE); } catch { bank = new Uint8Array(0); }
     if (bank.length !== proj.BANK_SIZE) { this.log('banque illisible : on la redemande'); await this.t.send(bankRequestFrame()); return; }
     this.device = bank;
+    this.stamp = rx.transfer;
+    this.bankProject = rx.address >> 4;
+    const later = this.pending;
+    this.pending = [];
+    if (later.length) {
+      // Les modifications arrivées pendant le transfert, par-dessus (applyDeltas émet ; on refait l'état plus bas).
+      this.applyDeltas(later);
+      bank = this.device;
+    }
     let writing = this.state.writing, writeError = this.state.writeError;
     if (this.check) {
       const p = new proj.Project(undefined, bank);
