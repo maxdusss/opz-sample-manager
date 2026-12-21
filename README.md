@@ -3,6 +3,8 @@
 **A sample manager for the teenage engineering OP-Z, in your browser.**
 Send samples straight to the OP-Z over USB: no content mode, no reboot.
 
+If chumz is useful to you, you can [support it on Ko-fi ☕](https://ko-fi.com/Q8R82CURR2).
+
 > **Unofficial.** chumz is a personal project. It is not made, endorsed or supported by teenage engineering.
 > It writes to your device: it backs up your settings before every write, but use it at your own risk
 > (see the [license](LICENSE)). Keep your own backups.

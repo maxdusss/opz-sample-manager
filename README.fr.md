@@ -1,6 +1,6 @@
 # chumz — gestionnaire de samples OP-Z
 
-English: [README.md](README.md) · Licence : [MIT](LICENSE)
+English: [README.md](README.md) · Licence : [MIT](LICENSE) · [Soutenir sur Ko-fi ☕](https://ko-fi.com/Q8R82CURR2)
 
 Web app (Chrome ou Edge) qui envoie des samples sur l'OP-Z **en direct par USB, sans content mode ni redémarrage**,
 et codec .aif OP-1 en TypeScript.
