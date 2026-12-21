@@ -322,7 +322,7 @@ export function App() {
             </>
             : <button type="button" className="btn" onClick={stop}>{L('déconnecter', 'disconnect')}</button>}
           {SUPPORT_URL && <a className="support-link" href={SUPPORT_URL} target="_blank" rel="noopener noreferrer"
-            title={L('Soutenir chumz', 'Support chumz')}>☕ {L('un café ?', 'buy me a coffee')}</a>}
+            title={L('Soutenir chumz', 'Support chumz')}>☕ {L('soutenir sur Ko-fi', 'support on Ko-fi')}</a>}
           <span className="lang-switch" role="group" aria-label={L('Langue', 'Language')}>
             <button type="button" className={`chip ${lang === 'fr' ? 'on' : ''}`} aria-pressed={lang === 'fr'} onClick={() => setLang('fr')} lang="fr">FR</button>
             <button type="button" className={`chip ${lang === 'en' ? 'on' : ''}`} aria-pressed={lang === 'en'} onClick={() => setLang('en')} lang="en">EN</button>
