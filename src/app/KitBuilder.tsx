@@ -533,7 +533,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
         {source && (
           <section ref={slicePanel} className="slice-panel" aria-labelledby="slicer-title">
             <div className="row wrap">
-              <h2 id="slicer-title">{L(`découpe${source.pad ? ` de la touche ${source.pad.index + 1}` : ''}`, `slicing${source.pad ? ` key ${source.pad.index + 1}` : ''}`)} : {source.name}</h2>
+              <h2 id="slicer-title">{L(`découpe${source.pad ? ` de la touche ${source.pad.index + 1}` : ''}`, `slicing${source.pad ? ` key ${source.pad.index + 1}` : ''}`)}{L(' : ', ': ')}{source.name}</h2>
               <div className="row wrap">
                 <button type="button" className="btn" onClick={() => { const m = autoMarkers(source.x, mode === 'onsets' ? 'onsets' : Number(mode), onsets); setMarkers(m); setSelMarker(null); }}>{L('repères auto', 'auto markers')}</button>
                 <button type="button" className="btn dashed" disabled={!markers.length} onClick={() => { setMarkers([]); setSelMarker(null); }}>{L('effacer les repères', 'clear the markers')}</button>
@@ -574,7 +574,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
             </div>
             <p className="label">{source.pad ? L(`Les tranches remplacent la touche ${source.pad.index + 1}, puis remplissent les touches libres qui suivent. `, `The slices replace key ${source.pad.index + 1}, then fill the free keys that follow. `) : ''}{L('Clic dans le vide : ajouter un repère · clic sur un repère (sa ligne ou son numéro) : le choisir et l’écouter · glisser : le déplacer · Suppr : le retirer · flèches : l’ajuster (Maj : au millième).', 'Click in empty space: add a marker · click a marker (its line or number): pick it and hear it · drag: move it · Delete: remove it · arrows: nudge it (Shift: finer).')}</p>
             <SliceEditor samples={source.x} markers={markers} onChange={setMarkers} selected={selMarker}
-              onSelect={setSelMarker} title={`${L(`découpe${source.pad ? ` de la touche ${source.pad.index + 1}` : ''}`, `slicing${source.pad ? ` key ${source.pad.index + 1}` : ''}`)} : ${source.name}`}
+              onSelect={setSelMarker} title={`${L(`découpe${source.pad ? ` de la touche ${source.pad.index + 1}` : ''}`, `slicing${source.pad ? ` key ${source.pad.index + 1}` : ''}`)}${L(' : ', ': ')}${source.name}`}
               onPick={(i, list) => { const p = slicesFromMarkers(source.x, list)[i]; if (p) play(p); }} />
           </section>
         )}
