@@ -3,6 +3,7 @@ import { type Doc, project as proj } from '../vendor/opz-core/index.ts';
 import { CC_PARAMS, ScreenSession, type ScreenState, type SharedPort, ccToByte } from '../live/screen';
 import { type LiveMidi, liveMidi } from '../live/webmidi';
 import { PianoRoll, stepLengthLabel, stepMultiplier } from './PianoRoll';
+import { describePlug, knobDisplay } from '../core/engines';
 
 interface Props {
   /** L'onglet est affiché : la session ne tourne que dans ce cas. */
@@ -35,7 +36,6 @@ const PARAM_LABEL: Record<string, string> = {
 };
 const NOTE = ['Do', 'Do♯', 'Ré', 'Ré♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
 const noteName = (n: number) => `${NOTE[n % 12]}${Math.floor(n / 12) - 1}`;
-const base = (p: string) => p.split('/').pop()!.replace(/\.(aif|aiff|engine)$/i, '').replace(/^opzk_/, '');
 
 export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   const [state, setState] = useState<ScreenState | null>(null);
@@ -143,11 +143,19 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   // -- le projet lu ------------------------------------------------------------------------------------------------
   const project = useMemo(() => (state?.bank ? new proj.Project(undefined, state.bank) : null), [state?.bank]);
   const pat = (state?.pattern ?? (state?.address != null ? state.address : 0)) & 0x0f;
-  const plugName = useMemo(() => {
-    const m = new Map<number, string>();
-    for (const p of plugs?.plugs ?? []) m.set(Number(p.id), p.samples ? base(p.samples) : p.engine ? base(p.engine) : `#${p.id}`);
-    return (id: number) => m.get(id) ?? (id ? `#${id}` : '—');
+  const plugView = useMemo(() => {
+    const m = new Map<number, ReturnType<typeof describePlug>>();
+    return (id: number) => {
+      if (!m.has(id)) m.set(id, describePlug(id, plugs));
+      return m.get(id)!;
+    };
   }, [plugs]);
+  const plugName = (id: number) => plugView(id).name;
+  const plugTitle = (id: number) => {
+    const v = plugView(id);
+    return [v.name, v.source ? `moteur ${v.source}` : null, v.summary, v.custom ? `P1 ${v.labels[0]}, P2 ${v.labels[1]}` : null]
+      .filter(Boolean).join(' · ');
+  };
 
   function soundOf(t: number): number[] | null {
     return project ? project.sound(pat, t) : null;
@@ -250,7 +258,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
                     aria-pressed={t === sel} onClick={() => setSel(t)}>
                     <span className={`led ${lit ? 'on' : ''}`} aria-hidden="true" />
                     <span className="name">{label}</span>
-                    <span className="plug" title={plugName(tr.plug)}>{t < 8 ? plugName(tr.plug) : ''}</span>
+                    <span className="plug" title={plugTitle(tr.plug)}>{t < 12 ? plugName(tr.plug) : ''}</span>
                     <span className="meta">{project.muted(pat, t) ? 'muet' : notes ? `${notes} n.` : ''}</span>
                   </button>
                 </li>
@@ -260,7 +268,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
 
           <section className="screen-main" aria-label="Séquence">
             <div className="row seq-head">
-              <h2>{TRACK_LABELS[sel]} <span className="label">· {stepCount} pas{track && track.step_length > 1 ? ` · ${stepLengthLabel(track.step_length)}` : ''}{track && sel < 8 ? ` · ${plugName(track.plug)}` : ''}</span></h2>
+              <h2>{TRACK_LABELS[sel]} <span className="label">· {stepCount} pas{track && track.step_length > 1 ? ` · ${stepLengthLabel(track.step_length)}` : ''}{track && sel < 12 ? ` · ${plugName(track.plug)}` : ''}</span></h2>
               <button type="button" className={`btn small ${view === 'piano' ? 'on' : ''}`} aria-pressed={view === 'piano'}
                 onClick={() => setView(view === 'piano' ? 'pas' : 'piano')}>{view === 'piano' ? 'fermer le piano roll' : 'piano roll'}</button>
               {view === 'piano' && (
@@ -299,7 +307,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
                 const locks = Object.keys(step.locks);
                 return (
                   <div key={s} role="gridcell" className={`step ${s >= stepCount ? 'off' : ''} ${notes.length ? 'on' : ''} ${s === playStep ? 'now' : ''}`}
-                    title={locks.length ? `verrous : ${locks.map((l) => PARAM_LABEL[l] ?? l).join(', ')}` : undefined}>
+                    title={locks.length ? `verrous : ${locks.map((l) => (l === 'p1' || l === 'p2') && track && sel < 12 ? plugView(track.plug).labels[l === 'p1' ? 0 : 1] : PARAM_LABEL[l] ?? l).join(', ')}` : undefined}>
                     <span className="n">{s + 1}</span>
                     <span className="notes">{notes.map((n) => noteName(n.note)).join(' ')}</span>
                     {notes.length > 0 && <span className="vel" style={{ width: `${Math.round((Math.max(...notes.map((n) => n.velocity)) / 127) * 100)}%` }} />}
@@ -336,7 +344,8 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
           </section>
 
           <section className="screen-sound" aria-label={`Son de ${TRACK_LABELS[sel]}`}>
-            <h2>son <span className="label">· {TRACK_LABELS[sel]}</span></h2>
+            <h2>son <span className="label">· {TRACK_LABELS[sel]}{sel < 12 && track ? ` · ${plugName(track.plug)}` : ''}</span></h2>
+            {sel < 12 && track && plugView(track.plug).summary && <p className="label plug-summary">{plugView(track.plug).summary}</p>}
             {!values ? <p className="label">—</p> : PAGES.map((page, pi) => (
               <fieldset key={page.title} className={`page ${pi < 4 && state?.page === pi ? 'page-on' : ''}`}
                 title={pi < 4 && state?.page === pi ? 'la page des molettes en ce moment sur l’OP-Z' : undefined}>
@@ -347,9 +356,15 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
                 {page.params.map((param, i) => {
                   const v = values[proj.PARAMS.indexOf(param)] ?? 0;
                   const dial = page.led ? DIALS[i]! : null;
+                  const pv = sel < 12 && track ? plugView(track.plug) : null;
+                  const named = pv && (param === 'p1' || param === 'p2') ? pv.labels[param === 'p1' ? 0 : 1] : null;
+                  const bipolar = !!pv && ((param === 'p1' && pv.p1Bipolar) || (param === 'p2' && pv.p2Bipolar));
+                  const name = named ?? PARAM_LABEL[param];
+                  const tip = [dial ? DIAL_NAME[dial] : null, named && pv?.custom ? `${param.toUpperCase()} de ${pv.name}` : null,
+                    bipolar ? 'repère au centre' : null].filter(Boolean).join(' · ');
                   return (
-                    <label key={param} className={`knob ${dial ? `dial-${dial}` : ''}`} title={dial ? DIAL_NAME[dial] : undefined}>
-                      <span className="row"><span>{PARAM_LABEL[param]}</span><span className="label">{v}</span></span>
+                    <label key={param} className={`knob ${dial ? `dial-${dial}` : ''} ${bipolar ? 'bipolar' : ''}`} title={tip || undefined}>
+                      <span className="row"><span className={named && pv?.custom ? 'custom-name' : undefined}>{name}</span><span className="label">{knobDisplay(v, bipolar)}</span></span>
                       <input type="range" min={0} max={255} value={v} disabled={!editable} style={{ ['--pct' as string]: `${(v / 255) * 100}%` }}
                         onChange={(e) => edit(sel, param, Number(e.target.value))} />
                     </label>

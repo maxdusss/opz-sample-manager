@@ -1,0 +1,522 @@
+[
+ {
+  "id": 62500,
+  "name": "alias",
+  "kind": "synth",
+  "summary": "Chiptune invader, firing tracker arpeggios and laser sweeps.",
+  "source": "zoon community",
+  "labels": [
+   "wave",
+   "arp"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62877,
+  "name": "brique",
+  "kind": "synth",
+  "summary": "A Game Boy-style chiptune voice: pulses at four duties, 4-bit wave, pitched noise, stepped volume, sweep.",
+  "source": "opz-synths",
+  "labels": [
+   "channel",
+   "fx"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62878,
+  "name": "droit",
+  "kind": "synth",
+  "summary": "An upright piano with soul: six partials in two-stage decays, unison beating, a felt hammer and its thump.",
+  "source": "opz-synths",
+  "labels": [
+   "hammer",
+   "honky"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62879,
+  "name": "mini",
+  "kind": "synth",
+  "summary": "A Minimoog-style mono voice: two saws and a sub square driven into a resonant ladder, with contour and glide.",
+  "source": "opz-synths",
+  "labels": [
+   "contour",
+   "fat"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62880,
+  "name": "sept",
+  "kind": "drum",
+  "summary": "A TR-727-style Latin percussion kit: bongos, congas, timbales, agogos, shakers, whistles, quijada, chime.",
+  "source": "opz-synths",
+  "labels": [
+   "tune",
+   "tone"
+  ],
+  "p1Bipolar": true,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62881,
+  "name": "orgue",
+  "kind": "synth",
+  "summary": "An M1 Organ 2-style house organ: a round body, a honk from high harmonics and a fading bite, for organ basslines.",
+  "source": "opz-synths",
+  "labels": [
+   "bright",
+   "bite"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62882,
+  "name": "archets",
+  "kind": "synth",
+  "summary": "A Crumar Performer-style string machine: bright divide-down strings, swelling brass, and the ensemble shimmer.",
+  "source": "opz-synths",
+  "labels": [
+   "brass",
+   "ensemble"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62883,
+  "name": "douze",
+  "kind": "fx",
+  "summary": "The SP-1200's crunch for the master: 26 kHz with no anti-alias filter, 12 bits, a hard clip and a closing filter.",
+  "source": "opz-synths",
+  "labels": [
+   "amount",
+   "drive"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62884,
+  "name": "colle60",
+  "kind": "fx",
+  "summary": "colle's glue compressor and soixante's MPC60 grain on one master knob: held together, then pushed through the sampler.",
+  "source": "opz-synths",
+  "labels": [
+   "amount",
+   "drive"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62885,
+  "name": "colle",
+  "kind": "fx",
+  "summary": "A glue compressor for the master: one knob from a light touch to a squashed, pumping bus.",
+  "source": "opz-synths",
+  "labels": [
+   "amount",
+   "drive"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62886,
+  "name": "soixante",
+  "kind": "fx",
+  "summary": "The MPC60's grain for the master: output-stage punch, 12-bit converter, lower sample rate, rounded highs.",
+  "source": "opz-synths",
+  "labels": [
+   "amount",
+   "drive"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62887,
+  "name": "corde",
+  "kind": "synth",
+  "summary": "A played electric bass: a plucked string whose brightness dies away, a finger's thump, and a fretless mwah.",
+  "source": "opz-synths",
+  "labels": [
+   "pluck",
+   "fretless"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62888,
+  "name": "bassline",
+  "kind": "synth",
+  "summary": "A UK garage / bassline bass: saw to reese, a clean sub, a squelchy filter and a tempo-synced wobble.",
+  "source": "opz-synths",
+  "labels": [
+   "reese",
+   "wobble"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62889,
+  "name": "valise",
+  "kind": "synth",
+  "summary": "An electric piano with life: a struck tine and its ding, a pickup that barks when hit hard, a Suitcase tremolo.",
+  "source": "opz-synths",
+  "labels": [
+   "bark",
+   "tremolo"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62890,
+  "name": "vingt",
+  "kind": "synth",
+  "summary": "An MS-20-style lead and effects synth: two VCOs, a ring modulator, a pitch envelope and a screaming low-pass.",
+  "source": "opz-synths",
+  "labels": [
+   "interval",
+   "fx"
+  ],
+  "p1Bipolar": true,
+  "p2Bipolar": true
+ },
+ {
+  "id": 62891,
+  "name": "ruban",
+  "kind": "synth",
+  "summary": "A Monotron-style synth: one saw into a screaming MS-20-style filter, an LFO to the pitch or the cutoff.",
+  "source": "opz-synths",
+  "labels": [
+   "rate",
+   "intensity"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": true
+ },
+ {
+  "id": 62892,
+  "name": "velours",
+  "kind": "synth",
+  "summary": "Warm FM chords: one key plays a ninth or eleventh chord of electric-piano FM pairs, detuned, with a slow wobble.",
+  "source": "opz-synths",
+  "labels": [
+   "fm",
+   "chord"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62893,
+  "name": "vague",
+  "kind": "synth",
+  "summary": "A PPG / Waldorf Wave-style wavetable synth for deep house and dub techno chords: one key, a whole minor chord.",
+  "source": "opz-synths",
+  "labels": [
+   "wave",
+   "chord"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62894,
+  "name": "braids",
+  "kind": "synth",
+  "summary": "Eight models of Mutable Instruments' Braids: CSAW, MORPH, SAW/SQ, FOLD, FM, FBFM, VOSIM and WTBL, picked on the filter knob.",
+  "source": "opz-synths",
+  "labels": [
+   "timbre",
+   "color"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62895,
+  "name": "cassette",
+  "kind": "fx",
+  "summary": "Wow and flutter for the tape track: a worn cassette's drifting pitch, its wear, and a tape stop on the keys.",
+  "source": "opz-synths",
+  "labels": [
+   "wow",
+   "flutter"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62896,
+  "name": "huit",
+  "kind": "synth",
+  "summary": "An 808 bass: a sine with a falling punch, a drive, a tone and a click, gliding with the track's portamento.",
+  "source": "opz-synths",
+  "labels": [
+   "punch",
+   "drive"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62897,
+  "name": "boum",
+  "kind": "drum",
+  "summary": "An 808-style kick designer: a falling sine, a click and a drive, the keys chromatic for basslines and toms.",
+  "source": "opz-synths",
+  "labels": [
+   "tune",
+   "punch"
+  ],
+  "p1Bipolar": true,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62898,
+  "name": "socle",
+  "kind": "synth",
+  "summary": "A DCO bass in the 80s polysynth manner: saw, pulse and sub into a resonant four-pole low-pass the envelope sweeps.",
+  "source": "opz-synths",
+  "labels": [
+   "env",
+   "wave"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62899,
+  "name": "nappe",
+  "kind": "synth",
+  "summary": "A warm, moving pad: a saw and a drifting pulse per voice, or a whole chord from one note, spread in stereo.",
+  "source": "opz-synths",
+  "labels": [
+   "chord",
+   "movement"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62902,
+  "name": "rebound",
+  "kind": "fx",
+  "summary": "Stereo ping pong delay with modulation.",
+  "source": "zoon",
+  "labels": [
+   "feedback",
+   "width"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": true
+ },
+ {
+  "id": 62903,
+  "name": "tonic",
+  "kind": "drum",
+  "summary": "A synthesized 24-key drum kit: kicks, snares, claps, toms, perc and TR-808-style hats; P2 a per-model macro.",
+  "source": "zoon",
+  "labels": [
+   "pitch",
+   "shape"
+  ],
+  "p1Bipolar": true,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62904,
+  "name": "push",
+  "kind": "fx",
+  "summary": "One-knob upward and downward 3-band compression for the master track.",
+  "source": "zoon",
+  "labels": [
+   "amount",
+   "drive"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62905,
+  "name": "nioh",
+  "kind": "drum",
+  "summary": "House and techno iconic drum machine, beefed up.",
+  "source": "zoon",
+  "labels": [
+   "tune",
+   "snap"
+  ],
+  "p1Bipolar": true,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62906,
+  "name": "gater",
+  "kind": "fx",
+  "summary": "Stereo trance gate chopping tracks or ducking them.",
+  "source": "zoon",
+  "labels": [
+   "length",
+   "shape"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": true
+ },
+ {
+  "id": 62907,
+  "name": "supasaw",
+  "kind": "synth",
+  "summary": "JP-8000-style supersaw, with drive and stereo spread.",
+  "source": "zoon",
+  "labels": [
+   "detune",
+   "mix"
+  ],
+  "p1Bipolar": true,
+  "p2Bipolar": true
+ },
+ {
+  "id": 62908,
+  "name": "orbit",
+  "kind": "fx",
+  "summary": "Selection of chorus, flanger and phaser flavours, smooth or warbled.",
+  "source": "zoon",
+  "labels": [
+   "rate",
+   "depth/fb"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": true
+ },
+ {
+  "id": 62909,
+  "name": "otoh",
+  "kind": "drum",
+  "summary": "Legendary drum machine, with extra booming.",
+  "source": "zoon",
+  "labels": [
+   "tune",
+   "tone"
+  ],
+  "p1Bipolar": true,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62913,
+  "name": "shön",
+  "kind": "synth",
+  "summary": "Polished gem for gentle basses and singing chords, with a filter that screams.",
+  "source": "zoon",
+  "labels": [
+   "wave",
+   "env mod"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": true
+ },
+ {
+  "id": 62914,
+  "name": "space",
+  "kind": "fx",
+  "summary": "Reverb stretching from small rooms to outer space, with grit and shimmer.",
+  "source": "zoon",
+  "labels": [
+   "space",
+   "tone"
+  ],
+  "p1Bipolar": true,
+  "p2Bipolar": true
+ },
+ {
+  "id": 62915,
+  "name": "overdone",
+  "kind": "fx",
+  "summary": "Hard, asymmetric master overdrive for cooking your mixes.",
+  "source": "zoon",
+  "labels": [
+   "bite",
+   "drive"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62916,
+  "name": "buffer",
+  "kind": "fx",
+  "summary": "Insert multi-effect by day, glitch machine by night.",
+  "source": "zoon",
+  "labels": [
+   "time",
+   "character"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": true
+ },
+ {
+  "id": 62917,
+  "name": "stripes",
+  "kind": "fx",
+  "summary": "Side band filter combing the mix into hollow, metallic stripes.",
+  "source": "zoon",
+  "labels": [
+   "spacing",
+   "drive"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62918,
+  "name": "stage",
+  "kind": "fx",
+  "summary": "Whole mix stereo widener that stays identical in mono.",
+  "source": "zoon",
+  "labels": [
+   "width",
+   "drive"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62919,
+  "name": "vinyl",
+  "kind": "fx",
+  "summary": "Warm vinyl squash compression, with wobble and crackles.",
+  "source": "zoon",
+  "labels": [
+   "wear",
+   "drive"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62921,
+  "name": "fume",
+  "kind": "drum",
+  "summary": "FM drums: a digital kit, a glitch kit and three chromatic pages; P2 the FM, the filter page ratio and feedback.",
+  "source": "zoon",
+  "labels": [
+   "pitch",
+   "fm"
+  ],
+  "p1Bipolar": true,
+  "p2Bipolar": false
+ }
+]

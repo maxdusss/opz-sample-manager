@@ -623,6 +623,12 @@ function demoFiles() {
   }
   plugs.plugs.push({ engine: 'engines/otoh.engine', flags: 1, id: 62909, samples: '', version: 16 });
   slots.tracks[0].packs.push({ id: 62909, slot: 8 });
+  // deux moteurs d'opz-synths, pour voir les noms de leurs molettes à l'écran
+  plugs.engines.push({ memoryslot: 240, path: 'engines/mini.engine', version: 2 }, { memoryslot: 239, path: 'engines/droit.engine', version: 1 });
+  plugs.plugs.push({ engine: 'engines/mini.engine', flags: 4, id: 62879, samples: '', version: 1 },
+    { engine: 'engines/droit.engine', flags: 0, id: 62878, samples: '', version: 1 });
+  slots.tracks.find((t: Doc) => t.index === 4)?.packs.push({ id: 62879, slot: 9 });
+  slots.tracks.find((t: Doc) => t.index === 7)?.packs.push({ id: 62878, slot: 9 });
   slots.tracks.sort((a: Doc, b: Doc) => a.index - b.index);
   f.set(PLUGS, utf8(dumps(plugs)));
   f.set(SLOTS, utf8(dumps(slots)));
@@ -643,5 +649,8 @@ function demoProject() {
   for (const [s, n, d] of lead) p.setNotes(pat, 5, s, [{ note: n, velocity: 70 + s * 3, duration: d * U, micro: s === 7 ? 4 : 0 }]);
   p.setNotes(pat, 7, 0, [60, 63, 67, 70].map((note) => ({ note, velocity: 80, duration: 8 * U })));
   p.setNotes(pat, 7, 8, [58, 62, 65, 69].map((note) => ({ note, velocity: 80, duration: 8 * U })));
+  p.setTrack(pat, 0, { plug: 62909 });   // otoh (zoon)
+  p.setTrack(pat, 4, { plug: 62879 });   // mini (opz-synths)
+  p.setTrack(pat, 7, { plug: 62878 });   // droit (opz-synths)
   return p;
 }

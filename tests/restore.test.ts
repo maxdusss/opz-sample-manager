@@ -63,7 +63,7 @@ describe('restauration par USB', () => {
     const r = await restoreProjects(opz, new Map(todo.map((n) => [n, original.get(n)!])), now);
     expect(r).toMatchObject({ ok: true, written: [4], failed: [] });
     expect(dev.files.get(proj.projectPath(4))).toEqual(original.get(4));
-  });
+  }, 20_000); // 10 projets aller-retour par le faux OP-Z : plus de 5 s quand toute la suite tourne en parallèle
 
   it('relecture différente : retour en arrière', async () => {
     const { dev, opz } = device();

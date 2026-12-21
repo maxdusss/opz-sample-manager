@@ -603,3 +603,14 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .screen-sound .page.page-on { border-left-color: var(--ink); }
 .screen-sound .page.page-on legend { background: var(--ink); color: var(--paper); padding: 0 6px; }
 .screen-sound .page.page-on legend .page-led { border-color: var(--paper); }
+
+/* Le nom qu'un moteur donne à P1 ou P2, et le repère au centre d'une molette bipolaire. */
+.screen-sound .knob .custom-name { font-weight: 600; }
+.screen-sound .knob.bipolar input[type=range]::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, transparent calc(50% - 1px), var(--ink) calc(50% - 1px), var(--ink) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to right, var(--dial) 0 var(--pct, 0%), #f1f1f1 var(--pct, 0%));
+}
+.screen-sound .knob.bipolar input[type=range]::-moz-range-track {
+  background: linear-gradient(to right, #f1f1f1 calc(50% - 1px), var(--ink) calc(50% - 1px), var(--ink) calc(50% + 1px), #f1f1f1 calc(50% + 1px));
+}
+.screen-sound .plug-summary { margin: -4px 0 2px; }

@@ -52,6 +52,16 @@ Le bouton **démo** fait tout cela contre un OP-Z simulé, sans appareil.
 - Nos packs vont dans `samplepacks/opzk_<nom>.aif`, hors du nettoyage du content mode et du budget de 24 Mo.
 - Backup des réglages (IndexedDB) avant chaque écriture ; carte des slots restaurée si la relecture diffère.
 
+## Noms des moteurs à l’écran
+
+L’onglet écran nomme le plug de chaque piste et les molettes P1 et P2 des moteurs tiers : ceux de zoon, de zoon community et d’opz-synths (`src/core/engines.json`), sinon les `parameter_names` que l’installateur a laissés dans `plugs.json`. Une molette à repère au centre s’affiche de −128 à +127. Pour refaire le catalogue après un nouveau moteur :
+
+```bash
+node scripts/engines-catalog.mjs ../zoon/engines ../zoon-community/engines
+```
+
+(les moteurs d’opz-synths sont liés dans `zoon/engines` par `npm run community`). Seuls les noms et les métadonnées sont copiés, jamais le code d’un moteur.
+
 ## Code
 
 - `src/core/` : codec .aif OP-1, kits, lecture des slots du content mode
