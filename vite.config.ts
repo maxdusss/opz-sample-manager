@@ -10,6 +10,8 @@ const headers = {
 };
 
 export default defineConfig({
+  // Sur GitHub Pages, l'app vit sous /<dépôt>/ : le workflow donne ce chemin.
+  base: process.env.CHUMZ_BASE ?? '/',
   plugins: [react()],
   server: { port: 5180, open: true, headers },
   preview: { headers },

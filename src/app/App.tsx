@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { SUPPORT_URL } from './support';
 import { L, getLang, locale, plural, setLang, subscribeLang } from '../i18n';
 import { droppedFiles } from '../library/drag';
 import {
@@ -320,6 +321,8 @@ export function App() {
               <button type="button" className="btn" disabled={conn === 'connecting'} onClick={() => start(true)}>{L('démo', 'demo')}</button>
             </>
             : <button type="button" className="btn" onClick={stop}>{L('déconnecter', 'disconnect')}</button>}
+          {SUPPORT_URL && <a className="support-link" href={SUPPORT_URL} target="_blank" rel="noopener noreferrer"
+            title={L('Soutenir chumz', 'Support chumz')}>☕ {L('un café ?', 'buy me a coffee')}</a>}
           <span className="lang-switch" role="group" aria-label={L('Langue', 'Language')}>
             <button type="button" className={`chip ${lang === 'fr' ? 'on' : ''}`} aria-pressed={lang === 'fr'} onClick={() => setLang('fr')} lang="fr">FR</button>
             <button type="button" className={`chip ${lang === 'en' ? 'on' : ''}`} aria-pressed={lang === 'en'} onClick={() => setLang('en')} lang="en">EN</button>
