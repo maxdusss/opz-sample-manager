@@ -1,0 +1,46 @@
+name: Bug report
+description: Something went wrong in chumz
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing chumz! If the OP-Z froze or beeps, restart it (hold the power button), then tell us what you did.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: tab
+    attributes:
+      label: Where in the app?
+      options: [device / slots, push to OP-Z, screen, piano roll, kit builder, slicer, AI stem separation, synth, sampler, library, sets, backup / restore, other]
+    validations:
+      required: true
+  - type: input
+    id: opzos
+    attributes:
+      label: OP-Z OS version
+      placeholder: "e.g. 1.2.45"
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and computer
+      placeholder: "e.g. Chrome 143 on macOS 15"
+    validations:
+      required: true
+  - type: dropdown
+    id: demo
+    attributes:
+      label: Real OP-Z or demo mode?
+      options: [Real OP-Z, Demo mode]
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or log
+      description: The "log" at the bottom of the device tab helps a lot. Paste it here, or drop screenshots.
