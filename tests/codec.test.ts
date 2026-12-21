@@ -71,8 +71,8 @@ describe.skipIf(!hasDisk)('codec .aif sur les fichiers de l’OP-Z', () => {
 });
 
 describe.skipIf(!hasDisk)('lecture des slots', () => {
-  const entries: FileEntry[] = walk(SP).map((p) => ({ path: relative(SP, p), size: statSync(p).size }));
-  const slots = readSlots(entries);
+  const entries: FileEntry[] = (hasDisk ? walk(SP) : []).map((p) => ({ path: relative(SP, p), size: statSync(p).size }));
+  const slots = hasDisk ? readSlots(entries) : [];
   const at = (t: string, i: number) => slots.find((s) => s.track === t && s.index === i)!;
 
   it('80 slots', () => expect(slots).toHaveLength(80));
