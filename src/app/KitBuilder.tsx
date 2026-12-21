@@ -10,6 +10,7 @@ import { DEFAULT_ONSETS, type OnsetSettings, autoMarkers, process, slicesFromMar
 import { SliceEditor } from './SliceEditor';
 import { trimSilence } from '../core/trim';
 import { decodeMono44k } from './audio';
+import { L, locale } from '../i18n';
 import { MAX_SECONDS, STEMS, STEM_LABEL, type StemName, type StemProgress, separate } from './stems';
 
 /** `start`/`end` : début et fin gardés du son d'origine (images), pour raccourcir un one-shot sans le couper pour de bon. */
@@ -32,7 +33,7 @@ interface Props {
 
 const DRUM_TRACKS = ['kick', 'snare', 'perc', 'sample'];
 const stem = (n: string) => n.replace(/\.[^.]+$/, '');
-const secs = (frames: number) => (frames / SAMPLE_RATE).toFixed(2).replace('.', ',') + ' s';
+const secs = (frames: number) => (frames / SAMPLE_RATE).toFixed(2).replace('.', L(',', '.')) + ' s';
 
 let ctx: AudioContext | null = null;
 let voice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
@@ -73,13 +74,13 @@ function play(x: Int16Array, x2 = false) {
 
 const stemPct = (p: StemProgress) => p.phase === 'download' ? (p.loaded / p.total) * 100 : p.phase === 'load' ? 100 : p.progress * 100;
 const stemText = (p: StemProgress) => p.phase === 'download'
-  ? `téléchargement du modèle (une seule fois) : ${Math.round(p.loaded / 1e6)} / ${Math.round(p.total / 1e6)} Mo`
-  : p.phase === 'load' ? 'préparation du modèle…' : `séparation : ${Math.round(p.progress * 100)} %`;
+  ? L(`téléchargement du modèle (une seule fois) : ${Math.round(p.loaded / 1e6)} / ${Math.round(p.total / 1e6)} Mo`, `downloading the model (once only): ${Math.round(p.loaded / 1e6)} / ${Math.round(p.total / 1e6)} MB`)
+  : p.phase === 'load' ? L('préparation du modèle…', 'preparing the model…') : L(`séparation : ${Math.round(p.progress * 100)} %`, `separating: ${Math.round(p.progress * 100)} %`);
 
 export function KitBuilder({ connected, busy, targets, onSend, incoming, incomingSlice }: Props) {
   const [cells, setCells] = useState<(Cell | null)[]>(() => Array(DRUM_SLICES).fill(null));
   const [sel, setSel] = useState(0);
-  const [name, setName] = useState('nouveau kit');
+  const [name, setName] = useState(() => L('nouveau kit', 'new kit'));
   // -- kits sauvegardés --
   const [savedId, setSavedId] = useState<string | null>(null);
   const [savedSig, setSavedSig] = useState('');
@@ -109,7 +110,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     setSel(to);
     setRemoved(null);
     if (source?.pad && (source.pad.index === from || source.pad.index === to)) setSource(null);
-    setNote(copy ? `touche ${from + 1} copiée sur la ${to + 1}` : b ? `touches ${from + 1} et ${to + 1} échangées` : `touche ${from + 1} déplacée sur la ${to + 1}`);
+    setNote(copy ? L(`touche ${from + 1} copiée sur la ${to + 1}`, `key ${from + 1} copied to ${to + 1}`) : b ? L(`touches ${from + 1} et ${to + 1} échangées`, `keys ${from + 1} and ${to + 1} swapped`) : L(`touche ${from + 1} déplacée sur la ${to + 1}`, `key ${from + 1} moved to ${to + 1}`));
   };
 
   const clearKey = (i: number) => {
@@ -184,7 +185,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     const next = [...cells];
     let i = start;
     for (const f of files) {
-      if (i >= DRUM_SLICES) { setNote('les fichiers en trop ont été ignorés (24 touches)'); break; }
+      if (i >= DRUM_SLICES) { setNote(L('les fichiers en trop ont été ignorés (24 touches)', 'the extra files were skipped (24 keys)')); break; }
       try {
         next[i] = { name: stem(f.name), raw: trimSilence(await decodeMono44k(f)).samples, gainDb: 0, reverse: false, x2: false };
         i++;
@@ -208,7 +209,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     setSavedId(id);
     setSavedSig(signature(kitName, cells));
     await reloadKits();
-    setNote(`« ${kitName} » sauvegardé dans mes kits`);
+    setNote(L(`« ${kitName} » sauvegardé dans mes kits`, `“${kitName}” saved in my kits`));
   };
 
   const openKit = (k: SavedKit) => {
@@ -223,12 +224,12 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     setSel(Math.max(0, cs.findIndex(Boolean)));
     setKitAsk(null);
     setKitsOpen(false);
-    setNote(`« ${k.name} » ouvert`);
+    setNote(L(`« ${k.name} » ouvert`, `“${k.name}” opened`));
   };
 
   const newKit = () => {
     setCells(Array(DRUM_SLICES).fill(null));
-    setName('nouveau kit');
+    setName(L('nouveau kit', 'new kit'));
     setSavedId(null);
     setSavedSig('');
     setSource(null);
@@ -245,7 +246,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
       const free = next.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0);
       let k = 0;
       for (const f of incoming.files) {
-        if (k >= free.length) { setNote('plus de touche libre : les sons en trop ont été ignorés'); break; }
+        if (k >= free.length) { setNote(L('plus de touche libre : les sons en trop ont été ignorés', 'no free key left: the extra sounds were skipped')); break; }
         try {
           next[free[k]!] = { name: stem(f.name), raw: trimSilence(await decodeMono44k(f)).samples, gainDb: 0, reverse: false, x2: false };
           k++;
@@ -260,7 +261,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     if (!incomingSlice) return;
     const next = [...cellsRef.current];
     let index = next.findIndex((c) => !c);
-    if (index < 0) { setNote('plus de touche libre : vide une touche pour découper ce son'); return; }
+    if (index < 0) { setNote(L('plus de touche libre : vide une touche pour découper ce son', 'no free key left: clear a key to slice this sound')); return; }
     next[index] = { name: incomingSlice.name, raw: incomingSlice.x, gainDb: 0, reverse: false, x2: false };
     setCells(next);
     setSel(index);
@@ -268,7 +269,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     setSource({ name: incomingSlice.name, x: incomingSlice.x, pad: { index, gainDb: 0, x2: false } });
     setMarkers(m);
     setSelMarker(null);
-    setNote(`« ${incomingSlice.name} » sur la touche ${index + 1} : ${m.length} repère${m.length > 1 ? 's' : ''} posé${m.length > 1 ? 's' : ''}, ajuste-les puis « appliquer aux touches »`);
+    setNote(L(`« ${incomingSlice.name} » sur la touche ${index + 1} : ${m.length} repère${m.length > 1 ? 's' : ''} posé${m.length > 1 ? 's' : ''}, ajuste-les puis « appliquer aux touches »`, `“${incomingSlice.name}” on key ${index + 1}: ${m.length} marker${m.length > 1 ? 's' : ''} placed, adjust them, then “apply to keys”`));
     setTimeout(() => slicePanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
   }, [incomingSlice?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -308,7 +309,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     setSelMarker(null);
     applyMarkers(label, x, m);
     setName(label);
-    setNote(`${m.length} tranche${m.length > 1 ? 's' : ''} ${mode === 'onsets' ? 'trouvées sur les attaques' : 'égales'} : ajuste les repères sur la forme d’onde si besoin`);
+    setNote(L(`${m.length} tranche${m.length > 1 ? 's' : ''} ${mode === 'onsets' ? 'trouvées sur les attaques' : 'égales'} : ajuste les repères sur la forme d’onde si besoin`, `${m.length} ${mode === 'onsets' ? `slice${m.length > 1 ? 's' : ''} found on the attacks` : `equal slice${m.length > 1 ? 's' : ''}`}: adjust the markers on the waveform if needed`));
   };
 
   const applyMarkers = (label: string, x: Int16Array, m: number[]) => {
@@ -325,7 +326,7 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     setSource({ name: cell.name, x: cell.raw, pad: { index, gainDb: cell.gainDb, x2: cell.x2 } });
     setMarkers(m);
     setSelMarker(null);
-    setNote(`${m.length} repère${m.length > 1 ? 's' : ''} sur la touche ${index + 1} : ajuste-les, puis « appliquer aux touches »`);
+    setNote(L(`${m.length} repère${m.length > 1 ? 's' : ''} sur la touche ${index + 1} : ajuste-les, puis « appliquer aux touches »`, `${m.length} marker${m.length > 1 ? 's' : ''} on key ${index + 1}: adjust them, then “apply to keys”`));
     setTimeout(() => slicePanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
@@ -342,8 +343,8 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     setSource(null);
     const placed = Math.min(parts.length, targets.length);
     const left = parts.length - placed;
-    setNote(`${placed} tranche${placed > 1 ? 's' : ''} : touche${placed > 1 ? 's' : ''} ${targets.slice(0, placed).map((i) => i + 1).join(', ')}`
-      + (left ? ` · ${left} tranche${left > 1 ? 's' : ''} en trop (plus de touche libre après la ${pad.index + 1})` : ''));
+    setNote(L(`${placed} tranche${placed > 1 ? 's' : ''} : touche${placed > 1 ? 's' : ''} ${targets.slice(0, placed).map((i) => i + 1).join(', ')}`, `${placed} slice${placed > 1 ? 's' : ''}: key${placed > 1 ? 's' : ''} ${targets.slice(0, placed).map((i) => i + 1).join(', ')}`)
+      + (left ? L(` · ${left} tranche${left > 1 ? 's' : ''} en trop (plus de touche libre après la ${pad.index + 1})`, ` · ${left} extra slice${left > 1 ? 's' : ''} (no free key after ${pad.index + 1})`) : ''));
   };
 
   const playMarker = (i: number) => {
@@ -359,9 +360,9 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
     try {
       const r = await separate(f, (p) => setStemWork(p));
       setStems({ name: stem(f.name), stems: r.stems });
-      setNote(`séparé en 4 pistes (${r.backend})${r.cut ? ` : seules les ${MAX_SECONDS} premières secondes` : ''}`);
+      setNote(L(`séparé en 4 pistes (${r.backend})${r.cut ? ` : seules les ${MAX_SECONDS} premières secondes` : ''}`, `split into 4 stems (${r.backend})${r.cut ? `: the first ${MAX_SECONDS} seconds only` : ''}`));
     } catch (e) {
-      setStemError(`séparation impossible : ${(e as Error).message}`);
+      setStemError(L(`séparation impossible : ${(e as Error).message}`, `couldn’t separate: ${(e as Error).message}`));
     } finally {
       setStemWork(null);
     }
@@ -396,89 +397,89 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
           <div className="row wrap">
             <label className="field-inline">mode
               <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
-                <option value="onsets">sur les attaques</option>
-                <option value="8">8 parts égales</option>
-                <option value="16">16 parts égales</option>
-                <option value="24">24 parts égales</option>
+                <option value="onsets">{L('sur les attaques', 'on the attacks')}</option>
+                <option value="8">{L('8 parts égales', '8 equal parts')}</option>
+                <option value="16">{L('16 parts égales', '16 equal parts')}</option>
+                <option value="24">{L('24 parts égales', '24 equal parts')}</option>
               </select>
             </label>
-            <button type="button" className="btn" onClick={() => longInput.current?.click()}>découper un long fichier / ouvrir un kit</button>
+            <button type="button" className="btn" onClick={() => longInput.current?.click()}>{L('découper un long fichier / ouvrir un kit', 'slice a long file / open a kit')}</button>
             <input ref={longInput} type="file" hidden accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importLong(f); }} />
-            <button type="button" className="btn" disabled={!!stemWork} onClick={() => stemInput.current?.click()}>séparer (IA)</button>
+            <button type="button" className="btn" disabled={!!stemWork} onClick={() => stemInput.current?.click()}>{L('séparer (IA)', 'separate (AI)')}</button>
             <input ref={stemInput} type="file" hidden accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void runSeparation(f); }} />
             <button type="button" className="btn" aria-pressed={allX2} disabled={!filled}
-              onClick={() => setCells((x) => x.map((v) => (v ? { ...v, x2: !allX2 } : v)))}>{allX2 ? 'tout en ×1' : 'tout en ×2'}</button>
-            <button type="button" className="btn dashed" disabled={!filled} onClick={() => setCells(Array(DRUM_SLICES).fill(null))}>vider</button>
+              onClick={() => setCells((x) => x.map((v) => (v ? { ...v, x2: !allX2 } : v)))}>{allX2 ? L('tout en ×1', 'all at ×1') : L('tout en ×2', 'all at ×2')}</button>
+            <button type="button" className="btn dashed" disabled={!filled} onClick={() => setCells(Array(DRUM_SLICES).fill(null))}>{L('vider', 'clear')}</button>
           </div>
         </div>
 
         <div className="kit-saved row wrap">
           <span>
             <strong>{name || 'kit'}</strong>
-            <span className="label">{savedId ? (dirty ? ' · changements non sauvegardés' : ' · sauvegardé') : filledCount ? ' · pas encore sauvegardé' : ''}</span>
+            <span className="label">{savedId ? (dirty ? L(' · changements non sauvegardés', ' · unsaved changes') : L(' · sauvegardé', ' · saved')) : filledCount ? L(' · pas encore sauvegardé', ' · not saved yet') : ''}</span>
           </span>
           <span className="row wrap">
-            <button type="button" className="btn small primary" disabled={!filledCount || (!!savedId && !dirty)} onClick={() => void saveKitNow()}>sauvegarder</button>
-            {savedId && <button type="button" className="btn small" disabled={!filledCount} onClick={() => void saveKitNow(true)}>sauvegarder comme nouveau</button>}
-            <button type="button" className="btn small" disabled={!filledCount && !savedId} onClick={() => (dirty ? setKitAsk({ id: '', what: 'open' }) : newKit())}>nouveau kit</button>
-            <button type="button" className="btn small" aria-expanded={kitsOpen} onClick={() => setKitsOpen((o) => !o)}>mes kits ({kits.length})</button>
+            <button type="button" className="btn small primary" disabled={!filledCount || (!!savedId && !dirty)} onClick={() => void saveKitNow()}>{L('sauvegarder', 'save')}</button>
+            {savedId && <button type="button" className="btn small" disabled={!filledCount} onClick={() => void saveKitNow(true)}>{L('sauvegarder comme nouveau', 'save as new')}</button>}
+            <button type="button" className="btn small" disabled={!filledCount && !savedId} onClick={() => (dirty ? setKitAsk({ id: '', what: 'open' }) : newKit())}>{L('nouveau kit', 'new kit')}</button>
+            <button type="button" className="btn small" aria-expanded={kitsOpen} onClick={() => setKitsOpen((o) => !o)}>{L('mes kits', 'my kits')} ({kits.length})</button>
           </span>
         </div>
         {kitAsk?.id === '' && (
           <div className="confirm-inline">
-            <p>Le kit en cours a des changements non sauvegardés. Commencer un nouveau kit quand même ?</p>
+            <p>{L('Le kit en cours a des changements non sauvegardés. Commencer un nouveau kit quand même ?', 'The current kit has unsaved changes. Start a new kit anyway?')}</p>
             <div className="row" style={{ justifyContent: 'flex-start' }}>
-              <button type="button" className="btn small" onClick={newKit}>oui, nouveau kit</button>
-              <button type="button" className="btn small primary" onClick={() => { void saveKitNow().then(newKit); }}>sauvegarder d’abord</button>
-              <button type="button" className="btn small" onClick={() => setKitAsk(null)}>annuler</button>
+              <button type="button" className="btn small" onClick={newKit}>{L('oui, nouveau kit', 'yes, new kit')}</button>
+              <button type="button" className="btn small primary" onClick={() => { void saveKitNow().then(newKit); }}>{L('sauvegarder d’abord', 'save first')}</button>
+              <button type="button" className="btn small" onClick={() => setKitAsk(null)}>{L('annuler', 'cancel')}</button>
             </div>
           </div>
         )}
         {kitsOpen && (
-          <section className="option" aria-label="Mes kits">
-            {kits.length === 0 ? <p className="label">Aucun kit sauvegardé. « sauvegarder » garde le kit en cours, avec ses touches et leurs réglages.</p> : (
+          <section className="option" aria-label={L('Mes kits', 'My kits')}>
+            {kits.length === 0 ? <p className="label">{L('Aucun kit sauvegardé. « sauvegarder » garde le kit en cours, avec ses touches et leurs réglages.', 'No saved kits. “save” keeps the current kit, with its keys and their settings.')}</p> : (
               <ul className="archives">
                 {kits.map((k) => (
                   <li key={k.id}>
                     <span>
-                      <strong>{k.name}</strong> · {k.cells.filter(Boolean).length} touches · {secs(k.seconds * SAMPLE_RATE)} · {new Date(k.updated).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' })}
-                      {k.id === savedId && <span className="label"> · ouvert</span>}
+                      <strong>{k.name}</strong> · {k.cells.filter(Boolean).length} {L('touches', 'keys')} · {secs(k.seconds * SAMPLE_RATE)} · {new Date(k.updated).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}
+                      {k.id === savedId && <span className="label"> · {L('ouvert', 'open')}</span>}
                     </span>
                     {kitAsk?.id === k.id ? (
                       <span className="row">
-                        <span className="label">{kitAsk.what === 'open' ? 'Changements non sauvegardés : ouvrir quand même ?' : 'Supprimer ce kit ?'}</span>
+                        <span className="label">{kitAsk.what === 'open' ? L('Changements non sauvegardés : ouvrir quand même ?', 'Unsaved changes: open anyway?') : L('Supprimer ce kit ?', 'Delete this kit?')}</span>
                         <button type="button" className="btn small" onClick={() => {
                           if (kitAsk.what === 'open') openKit(k);
                           else void deleteKit(k.id).then(() => { if (savedId === k.id) setSavedId(null); setKitAsk(null); return reloadKits(); });
-                        }}>oui</button>
-                        <button type="button" className="btn small" onClick={() => setKitAsk(null)}>non</button>
+                        }}>{L('oui', 'yes')}</button>
+                        <button type="button" className="btn small" onClick={() => setKitAsk(null)}>{L('non', 'no')}</button>
                       </span>
                     ) : (
                       <span className="row">
-                        <button type="button" className="btn small primary" onClick={() => (dirty && k.id !== savedId ? setKitAsk({ id: k.id, what: 'open' }) : openKit(k))}>ouvrir</button>
+                        <button type="button" className="btn small primary" onClick={() => (dirty && k.id !== savedId ? setKitAsk({ id: k.id, what: 'open' }) : openKit(k))}>{L('ouvrir', 'open')}</button>
                         <button type="button" className="btn small" onClick={async () => {
-                          const v = window.prompt('Nom du kit', k.name);
+                          const v = window.prompt(L('Nom du kit', 'Kit name'), k.name);
                           if (!v?.trim()) return;
                           await saveKit({ ...k, name: v.trim().slice(0, 32) });
                           if (k.id === savedId) { setName(v.trim().slice(0, 32)); setSavedSig(signature(v.trim().slice(0, 32), cells)); }
                           await reloadKits();
-                        }}>renommer</button>
-                        <button type="button" className="btn small dashed" onClick={() => setKitAsk({ id: k.id, what: 'delete' })}>supprimer</button>
+                        }}>{L('renommer', 'rename')}</button>
+                        <button type="button" className="btn small dashed" onClick={() => setKitAsk({ id: k.id, what: 'delete' })}>{L('supprimer', 'delete')}</button>
                       </span>
                     )}
                   </li>
                 ))}
               </ul>
             )}
-            <p className="label">Les kits sont gardés dans ce navigateur, avec le son de chaque touche.</p>
+            <p className="label">{L('Les kits sont gardés dans ce navigateur, avec le son de chaque touche.', 'Kits are kept in this browser, with each key’s sound.')}</p>
           </section>
         )}
 
         <div className="budget">
-          <div className="label row"><span>budget</span><span className={over12 ? 'bad' : ''}>{secs(total)} / 12 s · {filled} / 24 touches</span></div>
-          <canvas ref={canvas} className="wave" hidden={!!source} aria-label={`Forme d’onde du kit, ${secs(total)}`} role="img" />
+          <div className="label row"><span>budget</span><span className={over12 ? 'bad' : ''}>{secs(total)} / 12 s · {filled} / 24 {L('touches', 'keys')}</span></div>
+          <canvas ref={canvas} className="wave" hidden={!!source} aria-label={L(`Forme d’onde du kit, ${secs(total)}`, `The kit’s waveform, ${secs(total)}`)} role="img" />
         </div>
 
         <div className="keys" role="group" aria-label="24 touches">
@@ -517,51 +518,51 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
             </div>
           ))}
         </div>
-        {filled > 0 && !removed && !note && !source && <p className="label">Glisse une touche sur une autre pour la déplacer ou les échanger ; avec ⌥ Option, pour la copier.</p>}
+        {filled > 0 && !removed && !note && !source && <p className="label">{L('Glisse une touche sur une autre pour la déplacer ou les échanger ; avec ⌥ Option, pour la copier.', 'Drag a key onto another to move it or swap them; with ⌥ Option, to copy it.')}</p>}
         {removed && (
           <p className="label row" style={{ justifyContent: 'flex-start' }}>
-            <span>Touche {removed.index + 1} vidée ({removed.cell.name}).</span>
+            <span>{L(`Touche ${removed.index + 1} vidée (${removed.cell.name}).`, `Key ${removed.index + 1} cleared (${removed.cell.name}).`)}</span>
             <button type="button" className="btn small" onClick={() => {
               setCells((x) => x.map((v, k) => (k === removed.index ? removed.cell : v)));
               setSel(removed.index);
               setRemoved(null);
-            }}>annuler</button>
+            }}>{L('annuler', 'undo')}</button>
           </p>
         )}
         {note && <p className="label">{note}</p>}
         {source && (
           <section ref={slicePanel} className="slice-panel" aria-labelledby="slicer-title">
             <div className="row wrap">
-              <h2 id="slicer-title">découpe{source.pad ? ` de la touche ${source.pad.index + 1}` : ''} : {source.name}</h2>
+              <h2 id="slicer-title">{L(`découpe${source.pad ? ` de la touche ${source.pad.index + 1}` : ''}`, `slicing${source.pad ? ` key ${source.pad.index + 1}` : ''}`)} : {source.name}</h2>
               <div className="row wrap">
-                <button type="button" className="btn" onClick={() => { const m = autoMarkers(source.x, mode === 'onsets' ? 'onsets' : Number(mode), onsets); setMarkers(m); setSelMarker(null); }}>repères auto</button>
-                <button type="button" className="btn dashed" disabled={!markers.length} onClick={() => { setMarkers([]); setSelMarker(null); }}>effacer les repères</button>
-                <button type="button" className="btn" disabled={selMarker === null} onClick={() => selMarker !== null && playMarker(selMarker)}>écouter la tranche {selMarker !== null ? selMarker + 1 : ''}</button>
+                <button type="button" className="btn" onClick={() => { const m = autoMarkers(source.x, mode === 'onsets' ? 'onsets' : Number(mode), onsets); setMarkers(m); setSelMarker(null); }}>{L('repères auto', 'auto markers')}</button>
+                <button type="button" className="btn dashed" disabled={!markers.length} onClick={() => { setMarkers([]); setSelMarker(null); }}>{L('effacer les repères', 'clear the markers')}</button>
+                <button type="button" className="btn" disabled={selMarker === null} onClick={() => selMarker !== null && playMarker(selMarker)}>{L('écouter la tranche', 'play slice')} {selMarker !== null ? selMarker + 1 : ''}</button>
                 <button type="button" className="btn primary" disabled={!markers.length}
                   onClick={() => {
                     if (source.pad) { applyToPad(source.name, source.x, markers, source.pad); return; }
                     applyMarkers(source.name, source.x, markers);
-                    setNote(`${markers.length} tranche${markers.length > 1 ? 's' : ''} posée${markers.length > 1 ? 's' : ''} sur les touches`);
-                  }}>appliquer aux touches</button>
-                <button type="button" className="btn" aria-label="Fermer l’éditeur de découpe" onClick={() => setSource(null)}>fermer</button>
+                    setNote(L(`${markers.length} tranche${markers.length > 1 ? 's' : ''} posée${markers.length > 1 ? 's' : ''} sur les touches`, `${markers.length} slice${markers.length > 1 ? 's' : ''} placed on the keys`));
+                  }}>{L('appliquer aux touches', 'apply to keys')}</button>
+                <button type="button" className="btn" aria-label={L('Fermer l’éditeur de découpe', 'Close the slice editor')} onClick={() => setSource(null)}>{L('fermer', 'close')}</button>
               </div>
             </div>
-            <div className="onset-controls" role="group" aria-label="Détection des attaques">
+            <div className="onset-controls" role="group" aria-label={L('Détection des attaques', 'Attack detection')}>
               <label className="field">
-                <span className="row"><span>seuil</span><span className="label">{onsets.sensitivity < 35 ? 'attaques franches seulement' : onsets.sensitivity > 75 ? 'la moindre montée' : 'moyen'}</span></span>
+                <span className="row"><span>{L('seuil', 'threshold')}</span><span className="label">{onsets.sensitivity < 35 ? L('attaques franches seulement', 'clear attacks only') : onsets.sensitivity > 75 ? L('la moindre montée', 'the slightest rise') : L('moyen', 'medium')}</span></span>
                 <input type="range" min={0} max={100} step={1} value={onsets.sensitivity}
-                  aria-valuetext={`sensibilité ${onsets.sensitivity} sur 100`}
+                  aria-valuetext={L(`sensibilité ${onsets.sensitivity} sur 100`, `sensitivity ${onsets.sensitivity} of 100`)}
                   onChange={(e) => tune({ sensitivity: Number(e.target.value) })} />
 
               </label>
               <label className="field">
-                <span className="row"><span>écart minimum</span><span className="label">{onsets.minGapMs} ms</span></span>
+                <span className="row"><span>{L('écart minimum', 'minimum gap')}</span><span className="label">{onsets.minGapMs} ms</span></span>
                 <input type="range" min={10} max={500} step={5} value={onsets.minGapMs}
                   onChange={(e) => tune({ minGapMs: Number(e.target.value) })} />
 
               </label>
-              <label className="field count" title="Garde les attaques qui montent le plus fort">
-                <span>nombre voulu</span>
+              <label className="field count" title={L('Garde les attaques qui montent le plus fort', 'Keeps the attacks that rise the most')}>
+                <span>{L('nombre voulu', 'wanted count')}</span>
                 <span className="row">
                   <input type="number" min={1} max={24} placeholder="auto" value={onsets.count ?? ''}
                     onChange={(e) => tune({ count: e.target.value === '' ? null : Math.min(24, Math.max(1, Number(e.target.value))) })} />
@@ -569,11 +570,11 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
                 </span>
 
               </label>
-              {mode !== 'onsets' && <p className="label">Ces réglages servent en mode « sur les attaques » ; « repères auto » coupe ici en {mode} parts égales.</p>}
+              {mode !== 'onsets' && <p className="label">{L(`Ces réglages servent en mode « sur les attaques » ; « repères auto » coupe ici en ${mode} parts égales.`, `These settings apply in “on the attacks” mode; “auto markers” cuts into ${mode} equal parts here.`)}</p>}
             </div>
-            <p className="label">{source.pad ? `Les tranches remplacent la touche ${source.pad.index + 1}, puis remplissent les touches libres qui suivent. ` : ''}Clic dans le vide : ajouter un repère · clic sur un repère (sa ligne ou son numéro) : le choisir et l’écouter · glisser : le déplacer · Suppr : le retirer · flèches : l’ajuster (Maj : au millième).</p>
+            <p className="label">{source.pad ? L(`Les tranches remplacent la touche ${source.pad.index + 1}, puis remplissent les touches libres qui suivent. `, `The slices replace key ${source.pad.index + 1}, then fill the free keys that follow. `) : ''}{L('Clic dans le vide : ajouter un repère · clic sur un repère (sa ligne ou son numéro) : le choisir et l’écouter · glisser : le déplacer · Suppr : le retirer · flèches : l’ajuster (Maj : au millième).', 'Click in empty space: add a marker · click a marker (its line or number): pick it and hear it · drag: move it · Delete: remove it · arrows: nudge it (Shift: finer).')}</p>
             <SliceEditor samples={source.x} markers={markers} onChange={setMarkers} selected={selMarker}
-              onSelect={setSelMarker} title={`découpe${source.pad ? ` de la touche ${source.pad.index + 1}` : ''} : ${source.name}`}
+              onSelect={setSelMarker} title={`${L(`découpe${source.pad ? ` de la touche ${source.pad.index + 1}` : ''}`, `slicing${source.pad ? ` key ${source.pad.index + 1}` : ''}`)} : ${source.name}`}
               onPick={(i, list) => { const p = slicesFromMarkers(source.x, list)[i]; if (p) play(p); }} />
           </section>
         )}
@@ -585,14 +586,14 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
         )}
         {stemError && <p className="msg error">{stemError}</p>}
         {stems && (
-          <div className="stems" role="group" aria-label="Pistes séparées">
+          <div className="stems" role="group" aria-label={L('Pistes séparées', 'Separated stems')}>
             {STEMS.map((s) => (
               <div key={s} className="stem">
                 <div><strong>{STEM_LABEL[s]}</strong> <span className="label">{secs(stems.stems[s].length)}</span></div>
                 <div className="row wrap">
-                  <button type="button" className="btn" onClick={() => play(stems.stems[s])}>écouter</button>
-                  <button type="button" className="btn" onClick={() => stemToKeys(s)}>découper en touches</button>
-                  <button type="button" className="btn" onClick={() => stemToKey(s)}>sur la touche {sel + 1}</button>
+                  <button type="button" className="btn" onClick={() => play(stems.stems[s])}>{L('écouter', 'play')}</button>
+                  <button type="button" className="btn" onClick={() => stemToKeys(s)}>{L('découper en touches', 'slice into keys')}</button>
+                  <button type="button" className="btn" onClick={() => stemToKey(s)}>{L('sur la touche', 'onto key')} {sel + 1}</button>
                 </div>
               </div>
             ))}
@@ -602,8 +603,8 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
 
       <section className="detail" aria-labelledby="key-title" hidden={!!source}>
         <div className="detail-main">
-          <div className="label">touche {sel + 1}</div>
-          <h2 id="key-title">{c ? c.name : 'vide'}</h2>
+          <div className="label">{L('touche', 'key')} {sel + 1}</div>
+          <h2 id="key-title">{c ? c.name : L('vide', 'empty')}</h2>
           {c && (
             <TrimWave key={`${sel}:${c.raw.length}`} x={c.raw} start={c.start ?? 0} end={c.end ?? c.raw.length}
               onChange={(start, end) => {
@@ -618,20 +619,20 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
                 <input type="range" min={-18} max={12} step={1} value={c.gainDb} onChange={(e) => update({ gainDb: Number(e.target.value) })} />
               </label>
               <div className="row wrap" style={{ justifyContent: 'flex-start', gap: '6px 20px' }}>
-                <label className="check"><input type="checkbox" checked={c.reverse} onChange={(e) => update({ reverse: e.target.checked })} /> à l’envers</label>
-                <label className="check" title="Moitié de place ; l’OP-Z la rejoue 12 demi-tons plus bas"><input type="checkbox" checked={c.x2} onChange={(e) => update({ x2: e.target.checked })} /> vitesse ×2 (moitié de place)</label>
+                <label className="check"><input type="checkbox" checked={c.reverse} onChange={(e) => update({ reverse: e.target.checked })} /> {L('à l’envers', 'reversed')}</label>
+                <label className="check" title={L('Moitié de place ; l’OP-Z la rejoue 12 demi-tons plus bas', 'Half the space; the OP-Z plays it 12 semitones lower')}><input type="checkbox" checked={c.x2} onChange={(e) => update({ x2: e.target.checked })} /> {L('vitesse ×2 (moitié de place)', 'speed ×2 (half the space)')}</label>
               </div>
               <div className="row wrap" style={{ justifyContent: 'flex-start' }}>
-                <button type="button" className="btn primary" onClick={() => play(processed[sel]!, c.x2)}>écouter</button>
-                <button type="button" className="btn" onClick={() => slicePad(sel)}>découper cette touche</button>
-                <button type="button" className="btn" onClick={() => cellInput.current?.click()}>remplacer</button>
-                <button type="button" className="btn dashed" onClick={() => clearKey(sel)}>retirer</button>
+                <button type="button" className="btn primary" onClick={() => play(processed[sel]!, c.x2)}>{L('écouter', 'play')}</button>
+                <button type="button" className="btn" onClick={() => slicePad(sel)}>{L('découper cette touche', 'slice this key')}</button>
+                <button type="button" className="btn" onClick={() => cellInput.current?.click()}>{L('remplacer', 'replace')}</button>
+                <button type="button" className="btn dashed" onClick={() => clearKey(sel)}>{L('retirer', 'remove')}</button>
               </div>
             </div>
           ) : (
             <div className="drop">
-              <p>Glisse un ou plusieurs sons sur les touches : ils se placent à partir de celle-ci.</p>
-              <button type="button" className="btn primary" onClick={() => cellInput.current?.click()}>choisir des fichiers</button>
+              <p>{L('Glisse un ou plusieurs sons sur les touches : ils se placent à partir de celle-ci.', 'Drop one or more sounds on the keys: they’re placed starting from this one.')}</p>
+              <button type="button" className="btn primary" onClick={() => cellInput.current?.click()}>{L('choisir des fichiers', 'choose files')}</button>
             </div>
           )}
           <input ref={cellInput} type="file" hidden multiple accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
@@ -639,32 +640,32 @@ export function KitBuilder({ connected, busy, targets, onSend, incoming, incomin
         </div>
 
         <div className="detail-side">
-          <label className="field">nom du kit
+          <label className="field">{L('nom du kit', 'kit name')}
             <input type="text" value={name} maxLength={32} onChange={(e) => setName(e.target.value)} />
           </label>
-          <label className="check"><input type="checkbox" checked={normalize} onChange={(e) => setNormalize(e.target.checked)} /> normaliser chaque touche (−1 dBFS)</label>
-          <button type="button" className="btn" disabled={!filled || over12} onClick={exportAif}>exporter le .aif</button>
+          <label className="check"><input type="checkbox" checked={normalize} onChange={(e) => setNormalize(e.target.checked)} /> {L('normaliser chaque touche (−1 dBFS)', 'normalize each key (−1 dBFS)')}</label>
+          <button type="button" className="btn" disabled={!filled || over12} onClick={exportAif}>{L('exporter le .aif', 'export the .aif')}</button>
           {connected ? (
             <div className="send">
               <div className="row wrap">
-                <label className="field-inline">piste
+                <label className="field-inline">{L('piste', 'track')}
                   <select value={track} onChange={(e) => setTrack(Number(e.target.value))}>
                     {DRUM_TRACKS.map((t, i) => <option key={t} value={i}>{t}</option>)}
                   </select>
                 </label>
                 <label className="field-inline">slot
                   <select value={slot ?? ''} onChange={(e) => setSlot(e.target.value ? Number(e.target.value) : null)}>
-                    <option value="">choisir…</option>
+                    <option value="">{L('choisir…', 'choose…')}</option>
                     {options.map((o) => <option key={o.slot} value={o.slot}>{o.slot} · {o.label}</option>)}
                   </select>
                 </label>
               </div>
               <button type="button" className="btn primary" disabled={!filled || over12 || slot === null || busy}
-                onClick={() => onSend(build(), name, [`${filled} touches, ${secs(total)}`, ...(cells.some((x) => x?.x2) ? [`${cells.filter((x) => x?.x2).length} touche(s) en ×2, rejouées 12 demi-tons plus bas`] : [])], track, slot!)}>ajouter au push</button>
-              {!options.length && <p className="label">Aucun slot libre sur {DRUM_TRACKS[track]}.</p>}
+                onClick={() => onSend(build(), name, [L(`${filled} touches, ${secs(total)}`, `${filled} keys, ${secs(total)}`), ...(cells.some((x) => x?.x2) ? [L(`${cells.filter((x) => x?.x2).length} touche(s) en ×2, rejouées 12 demi-tons plus bas`, `${cells.filter((x) => x?.x2).length} key(s) at ×2, played 12 semitones lower`)] : [])], track, slot!)}>{L('ajouter au push', 'add to the push')}</button>
+              {!options.length && <p className="label">{L(`Aucun slot libre sur ${DRUM_TRACKS[track]}.`, `No free slot on ${DRUM_TRACKS[track]}.`)}</p>}
             </div>
-          ) : <p className="label">Connecte l’OP-Z (onglet appareil) pour l’envoyer directement.</p>}
-          {over12 && <p className="msg error">Le kit dépasse 12 s : retire ou raccourcis des touches.</p>}
+          ) : <p className="label">{L('Connecte l’OP-Z (onglet appareil) pour l’envoyer directement.', 'Connect the OP-Z (device tab) to send it directly.')}</p>}
+          {over12 && <p className="msg error">{L('Le kit dépasse 12 s : retire ou raccourcis des touches.', 'The kit is over 12 s: remove or shorten some keys.')}</p>}
         </div>
       </section>
     </div>

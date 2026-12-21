@@ -1,3 +1,4 @@
+import { L, locale } from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SAMPLE_RATE } from '../core/op1meta';
 
@@ -25,7 +26,7 @@ export const SLICE_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Di
   'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'KeyA', 'KeyS', 'KeyD', 'KeyF'];
 export const sliceKeyLabel = (i: number) => (i < 10 ? String((i + 1) % 10) : SLICE_KEYS[i]!.slice(3));
 
-const secs = (frames: number) => `${(frames / SAMPLE_RATE).toFixed(3).replace('.', ',')} s`;
+const secs = (frames: number) => `${(frames / SAMPLE_RATE).toFixed(3).replace('.', L(',', '.'))} s`;
 
 /**
  * Forme d'onde d'un long son avec des repères de découpe. Clic dans le vide : ajoute un repère ; clic sur un repère
@@ -198,7 +199,7 @@ export function SliceEditor({ samples, markers, onChange, selected, onSelect, on
 
   const editor = (
     <canvas ref={canvas} className="slice-wave" tabIndex={0} role="application"
-      aria-label={`Éditeur de découpe : ${markers.length} repères. Clic pour ajouter, glisser pour déplacer, Suppr pour retirer, flèches pour ajuster.`}
+      aria-label={L(`Éditeur de découpe : ${markers.length} repères. Clic pour ajouter, glisser pour déplacer, Suppr pour retirer, flèches pour ajuster.`, `Slice editor: ${markers.length} markers. Click to add, drag to move, Delete to remove, arrows to nudge.`)}
       style={{ cursor: hover ? 'ew-resize' : 'crosshair' }}
       onWheel={(e) => {
         const { x, w } = local(e);
@@ -278,10 +279,10 @@ export function SliceEditor({ samples, markers, onChange, selected, onSelect, on
 
   const info = (
     <span className="label">
-      {selected !== null && markers[selected] !== undefined ? `repère ${selected + 1} : ${secs(markers[selected]!)}${zoom >= 16 ? ` (échantillon ${markers[selected]!.toLocaleString('fr-CA')})` : ''} · ` : ''}
-      {markers.length} / {max} repères · {(len / SAMPLE_RATE).toFixed(2).replace('.', ',')} s
-      {zoom > 1 ? ` · zoom ×${zoom < 10 ? zoom.toFixed(1).replace('.', ',') : Math.round(zoom)}` : ''}
-      {onPick && markers.length > 0 ? ` · touches ${markers.length > 10 ? '1…0, Q…' : '1…'}${sliceKeyLabel(Math.min(markers.length, 24) - 1)} : écouter` : ''}
+      {selected !== null && markers[selected] !== undefined ? `${L('repère', 'marker')} ${selected + 1} : ${secs(markers[selected]!)}${zoom >= 16 ? ` (${L('échantillon', 'sample')} ${markers[selected]!.toLocaleString(locale())})` : ''} · ` : ''}
+      {markers.length} / {max} {L('repères', 'markers')} · {(len / SAMPLE_RATE).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s
+      {zoom > 1 ? ` · zoom ×${zoom < 10 ? zoom.toLocaleString(locale(), { maximumFractionDigits: 1 }) : Math.round(zoom)}` : ''}
+      {onPick && markers.length > 0 ? ` · ${L('touches', 'keys')} ${markers.length > 10 ? '1…0, Q…' : '1…'}${sliceKeyLabel(Math.min(markers.length, 24) - 1)} : ${L('écouter', 'play')}` : ''}
     </span>
   );
 
@@ -307,21 +308,21 @@ export function SliceEditor({ samples, markers, onChange, selected, onSelect, on
 
   if (full) {
     return (
-      <div className="slicer slicer-full" role="dialog" aria-modal="true" aria-label={`Découpe en plein écran${title ? ` : ${title}` : ''}`}>
+      <div className="slicer slicer-full" role="dialog" aria-modal="true" aria-label={`${L('Découpe en plein écran', 'Full-screen slicing')}${title ? ` : ${title}` : ''}`}>
         <div className="row wrap">
-          <h2>{title ?? 'découpe'}</h2>
+          <h2>{title ?? L('découpe', 'slicing')}</h2>
           {info}
           <span className="row">
             <button type="button" className="btn" disabled={selected === null || !onPick} onClick={() => selected !== null && onPick?.(selected, markers)}>
-              écouter la tranche{selected !== null ? ` ${selected + 1}` : ''}
+              {L('écouter la tranche', 'play slice')}{selected !== null ? ` ${selected + 1}` : ''}
             </button>
-            <button type="button" className="btn primary" onClick={() => setFull(false)}>terminé (Échap)</button>
+            <button type="button" className="btn primary" onClick={() => setFull(false)}>{L('terminé (Échap)', 'done (Esc)')}</button>
           </span>
         </div>
         {editor}
         <div className="row wrap">
           {zoomControls}
-          <span className="label">Molette : zoom au pointeur · Maj + molette ou pavé : défiler · [ ] : repère précédent / suivant · flèches : 10 ms (Maj : 1 ms, ⌥ : 1 échantillon) · espace : écouter</span>
+          <span className="label">{L('Molette : zoom au pointeur · Maj + molette ou pavé : défiler · [ ] : repère précédent / suivant · flèches : 10 ms (Maj : 1 ms, ⌥ : 1 échantillon) · espace : écouter', 'Wheel: zoom at the pointer · Shift + wheel or trackpad: scroll · [ ]: previous / next marker · arrows: 10 ms (Shift: 1 ms, ⌥: 1 sample) · space: play')}</span>
         </div>
       </div>
     );
@@ -333,7 +334,7 @@ export function SliceEditor({ samples, markers, onChange, selected, onSelect, on
       <div className="row wrap">
         {zoomControls}
         {info}
-        <button type="button" className="btn small" onClick={() => setFull(true)} title="Ouvrir la forme d’onde en plein écran">⤢ plein écran</button>
+        <button type="button" className="btn small" onClick={() => setFull(true)} title={L('Ouvrir la forme d’onde en plein écran', 'Open the waveform full screen')}>⤢ {L('plein écran', 'full screen')}</button>
       </div>
     </div>
   );

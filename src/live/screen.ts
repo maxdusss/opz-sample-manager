@@ -22,6 +22,7 @@ import {
   BANK_CHUNK, type Transport, project as proj, bankAckFrame, bankRequestFrame, concat, decodeFrame, decompress, frame,
   readU16le, soundFrame, stateSyncClientHello, u16le,
 } from '../vendor/opz-core/index.ts';
+import { L } from '../i18n';
 
 /** Le son des 16 pistes dans un pattern : 18 octets par piste, à partir de cet octet. */
 const SOUND_AT = 21_056;
@@ -31,10 +32,10 @@ export const MAX_UPLOAD = 65_504;
 
 /** Les trames `$09`/`$0A` qui remplacent les patterns 1…N du projet `project` (0-9) par `prefix` (N patterns entiers). */
 export function bankUploadFrames(prefix: Uint8Array, project: number, transfer: number): Uint8Array[] {
-  if (!Number.isInteger(project) || project < 0 || project > 9) throw new Error('projet hors de 1 à 10');
-  if (!prefix.length || prefix.length % proj.PATTERN_SIZE || prefix.length > proj.BANK_SIZE) throw new Error('patterns entiers seulement');
+  if (!Number.isInteger(project) || project < 0 || project > 9) throw new Error(L('projet hors de 1 à 10', 'project outside 1 to 10'));
+  if (!prefix.length || prefix.length % proj.PATTERN_SIZE || prefix.length > proj.BANK_SIZE) throw new Error(L('patterns entiers seulement', 'whole patterns only'));
   const z = zlibSync(prefix, { level: 9 });
-  if (z.length > MAX_UPLOAD) throw new Error('projet trop chargé pour un envoi en direct');
+  if (z.length > MAX_UPLOAD) throw new Error(L('projet trop chargé pour un envoi en direct', 'project too full to send live'));
   const out: Uint8Array[] = [];
   for (let i = 0, n = 0; i < z.length; i += BANK_CHUNK, n++) {
     const last = i + BANK_CHUNK >= z.length;
@@ -370,7 +371,7 @@ export class ScreenSession {
       else {
         this.check = null;
         writing = 'idle';
-        writeError = 'L’OP-Z ne montre pas la modification : l’écran affiche ce qu’il a vraiment.';
+        writeError = L('L’OP-Z ne montre pas la modification : l’écran affiche ce qu’il a vraiment.', 'The OP-Z doesn’t show the change: the screen shows what it really has.');
       }
     }
     if (!this.check && this.queue.length) writing = 'pending';
@@ -410,7 +411,7 @@ export class ScreenSession {
       // Une banque à moitié reçue est à moitié écrite : on remet celle d'avant.
       if (this.partsSent) { try { await this.sendBank(base.subarray(0, n * proj.PATTERN_SIZE), project); } catch { /* relu juste après */ } }
       this.wantRefresh = true;
-      this.emit({ bank: base, writing: 'idle', writeError: `L’OP-Z a refusé l’envoi (${(err as Error).message}). Rien n’a changé.` });
+      this.emit({ bank: base, writing: 'idle', writeError: L(`L’OP-Z a refusé l’envoi (${(err as Error).message}). Rien n’a changé.`, `The OP-Z refused the send (${(err as Error).message}). Nothing changed.`) });
       return;
     }
     this.device = p.bank;
@@ -449,11 +450,11 @@ export class ScreenSession {
         this.acks = true;
         return;
       }
-      if (f.messageId === 0x08 && f.payload.length === 4 && f.payload.every((b) => b === 0xff)) throw new Error('partie refusée');
+      if (f.messageId === 0x08 && f.payload.length === 4 && f.payload.every((b) => b === 0xff)) throw new Error(L('partie refusée', 'part refused'));
       if (f.messageId === 0x09 || f.messageId === 0x0a) continue; // pas de lecture pendant un envoi
       await this.handle(f);
     }
-    if (this.acks === true) throw new Error('pas de réponse de l’OP-Z');
+    if (this.acks === true) throw new Error(L('pas de réponse de l’OP-Z', 'no answer from the OP-Z'));
     this.acks = false;
   }
 }

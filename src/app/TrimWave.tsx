@@ -1,6 +1,7 @@
 // Début et fin d'un son one-shot : deux repères à glisser sur la forme d'onde. Non destructif : le son d'origine reste
 // entier, seuls `start` et `end` changent (en images, sur le son d'origine, avant l'envers et le ×2).
 
+import { L, locale } from '../i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SAMPLE_RATE } from '../core/op1meta';
 
@@ -13,7 +14,7 @@ interface Props {
 }
 
 const MIN = Math.round(SAMPLE_RATE * 0.005); // 5 ms au moins entre début et fin
-const secs = (frames: number) => `${(frames / SAMPLE_RATE).toFixed(3).replace('.', ',')} s`;
+const secs = (frames: number) => `${(frames / SAMPLE_RATE).toFixed(3).replace('.', L(',', '.'))} s`;
 
 /** Le passage par zéro le plus proche (à ± 2 ms), pour couper sans clic. */
 export function nearestZero(x: Int16Array, pos: number, radius = 88): number {
@@ -96,8 +97,8 @@ export function TrimWave({ x, start, end, onChange }: Props) {
     g.fillRect(Math.round(xe) - 2, 0, 2, h);
     g.fillRect(Math.round(xe) - 26, h - 14, 26, 14);
     g.fillStyle = '#fff';
-    g.fillText('début', Math.round(xs) + 4, 11);
-    g.fillText('fin', Math.round(xe) - 21, h - 3);
+    g.fillText(L('début', 'start'), Math.round(xs) + 4, 11);
+    g.fillText(L('fin', 'end'), Math.round(xe) - (L('fin', 'end') === 'end' ? 24 : 21), h - 3);
   }, [peaks, s, e, len, w]);
 
   const posAt = (ev: React.PointerEvent) => {
@@ -132,14 +133,14 @@ export function TrimWave({ x, start, end, onChange }: Props) {
   return (
     <div className="trim">
       <canvas ref={canvas} className="trim-wave" role="img"
-        aria-label={`Début ${secs(start)}, fin ${secs(end)} sur ${secs(len)}`}
+        aria-label={L(`Début ${secs(start)}, fin ${secs(end)} sur ${secs(len)}`, `Start ${secs(start)}, end ${secs(end)} of ${secs(len)}`)}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}
         onDoubleClick={() => onChange(0, len)} />
       <div className="row trim-info">
         <span className="label">
-          début {secs(s)} · fin {secs(e)} · {secs(e - s)}{cut ? ` (sur ${secs(len)})` : ''}
+          {L('début', 'start')} {secs(s)} · {L('fin', 'end')} {secs(e)} · {secs(e - s)}{cut ? ` (${L('sur', 'of')} ${secs(len)})` : ''}
         </span>
-        <button type="button" className="btn small" disabled={!cut} onClick={() => onChange(0, len)}>tout le son</button>
+        <button type="button" className="btn small" disabled={!cut} onClick={() => onChange(0, len)}>{L('tout le son', 'whole sound')}</button>
       </div>
     </div>
   );

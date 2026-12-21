@@ -1,10 +1,11 @@
+import { L } from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseAif, writeAif } from '../core/aif';
 import { buildSynthSample } from '../core/kit';
 import { SYNTH_MAX_FRAMES } from '../core/op1meta';
 import { speedDouble } from '../core/slice';
 import {
-  NOTE_NAMES, crossfadeLoop, detectPitch, freqOfMidi, midiOfFreq, nearestNote, noteName, readSynthKnobs, snapToZero,
+  noteNames, crossfadeLoop, detectPitch, freqOfMidi, midiOfFreq, nearestNote, noteName, readSynthKnobs, snapToZero,
 } from '../core/synth';
 import { toInt16, trimBounds } from '../core/varispeed';
 import { decodeMono44k } from './audio';
@@ -32,7 +33,7 @@ const KEYS = ['a', 'w', 's', 'e', 'd', 'f', 't', 'g', 'y', 'h', 'u', 'j', 'k', '
 const BLACK = new Set([1, 3, 6, 8, 10]);
 type Handle = 'start' | 'end' | 'ls' | 'le';
 
-const fmt = (frames: number) => `${(frames / RATE).toFixed(2).replace('.', ',')} s`;
+const fmt = (frames: number) => `${(frames / RATE).toFixed(2).replace('.', L(',', '.'))} s`;
 
 let ctx: AudioContext | null = null;
 
@@ -73,13 +74,13 @@ export function Synth({ active, connected, busy, targets, onStage, incoming, inc
     const p = detectPitch(x.subarray(a, Math.min(b, a + 4 * RATE)));
     if (!p) {
       setRootMidi(60); setRootCents(0);
-      setDetected('pas de hauteur nette : joué à sa hauteur d’origine sur Do 4');
+      setDetected(L('pas de hauteur nette : joué à sa hauteur d’origine sur Do 4', 'no clear pitch: played at its original pitch on C 4'));
       return;
     }
     const n = nearestNote(p.freq);
     setRootMidi(n.midi); setRootCents(n.cents);
     setOctave(Math.max(1, Math.min(7, Math.floor(n.midi / 12) - 1)));
-    setDetected(`détecté : ${noteName(n.midi)} ${n.cents >= 0 ? '+' : '−'}${Math.abs(n.cents)} cents (${p.freq.toFixed(1).replace('.', ',')} Hz)`);
+    setDetected(`${L('détecté', 'detected')} : ${noteName(n.midi)} ${n.cents >= 0 ? '+' : '−'}${Math.abs(n.cents)} cents (${p.freq.toFixed(1).replace('.', L(',', '.'))} Hz)`);
   };
 
   const load = (x: Float32Array, label: string, from?: { start: number; end: number; loop: [number, number] | null; gainDb: number; baseFreq: number }) => {
@@ -96,7 +97,7 @@ export function Synth({ active, connected, busy, targets, onStage, incoming, inc
       setRootMidi(Math.round(m)); setRootCents(Math.round((m - Math.round(m)) * 100));
       setOctave(Math.max(1, Math.min(7, Math.floor(Math.round(m) / 12) - 1)));
       setDetected('note de base reprise du fichier OP-1');
-      setNote('Sample synth OP-1 ouvert avec ses réglages.');
+      setNote(L('Sample synth OP-1 ouvert avec ses réglages.', 'OP-1 synth sample opened with its settings.'));
       return;
     }
     const [a, b0] = trimBounds(x);
@@ -106,7 +107,7 @@ export function Synth({ active, connected, busy, targets, onStage, incoming, inc
     setGainDb(0);
     if (b - a > SYNTH_MAX_FRAMES) setX2(true);
     detect(x, a, b);
-    setNote(b - a > SYNTH_MAX_FRAMES ? 'Plus de 6 s : vitesse ×2 activée (jusqu’à 12 s).' : null);
+    setNote(b - a > SYNTH_MAX_FRAMES ? L('Plus de 6 s : vitesse ×2 activée (jusqu’à 12 s).', 'Over 6 s: speed ×2 turned on (up to 12 s).') : null);
   };
 
   const openFile = async (f: File | undefined) => {
@@ -170,9 +171,9 @@ export function Synth({ active, connected, busy, targets, onStage, incoming, inc
     if (x2) {
       s = speedDouble(s);
       lp = lp && [Math.floor(lp[0] / 2), Math.floor(lp[1] / 2)];
-      notes.push('vitesse ×2 : moitié de place, rejoué à sa hauteur');
+      notes.push(L('vitesse ×2 : moitié de place, rejoué à sa hauteur', 'speed ×2: half the space, played at its pitch'));
     }
-    notes.push(`note de base ${noteName(rootMidi)}${rootCents ? ` ${rootCents > 0 ? '+' : '−'}${Math.abs(rootCents)} cents` : ''}`);
+    notes.push(`${L('note de base', 'root note')} ${noteName(rootMidi)}${rootCents ? ` ${rootCents > 0 ? '+' : '−'}${Math.abs(rootCents)} cents` : ''}`);
     if (lp) notes.push(`boucle ${fmt(r.loop![0])} → ${fmt(r.loop![1])} tant que la note est tenue`);
     const built = buildSynthSample(s, name || 'synth', (x2 ? 2 : 1) * baseFreq, { loop: lp, gainDb });
     return { data: writeAif(built), name: name || 'synth', notes };
@@ -275,19 +276,19 @@ export function Synth({ active, connected, busy, targets, onStage, incoming, inc
     // Limite de 6 s (12 s en ×2) depuis le début.
     const xl = toX(start + limit, w);
     if (xl < w) { g.fillStyle = '#000'; for (let y = 0; y < h; y += 8 * dpr) g.fillRect(xl, y, dpr, 4 * dpr); }
-    const flag = (x: number, label: string, top: boolean) => {
+    const flag = (x: number, label: string, top: boolean, right = false) => {
       g.fillStyle = '#000';
       g.fillRect(Math.round(x) - dpr, 0, 2 * dpr, h);
       g.font = `600 ${11 * dpr}px Barlow, sans-serif`;
       const tw = g.measureText(label).width + 8 * dpr;
       const y = top ? 0 : h - 15 * dpr;
-      g.fillRect(Math.round(x) - (label === 'fin' || label === 'boucle ]' ? tw : 0), y, tw, 15 * dpr);
+      g.fillRect(Math.round(x) - (right ? tw : 0), y, tw, 15 * dpr);
       g.fillStyle = '#fff';
-      g.fillText(label, Math.round(x) - (label === 'fin' || label === 'boucle ]' ? tw : 0) + 4 * dpr, y + 11 * dpr);
+      g.fillText(label, Math.round(x) - (right ? tw : 0) + 4 * dpr, y + 11 * dpr);
     };
-    flag(xs, 'début', true);
-    flag(xe, 'fin', true);
-    if (loopOn) { flag(toX(loop[0], w), '[ boucle', false); flag(toX(loop[1], w), 'boucle ]', false); }
+    flag(xs, L('début', 'start'), true);
+    flag(xe, L('fin', 'end'), true, true);
+    if (loopOn) { flag(toX(loop[0], w), L('[ boucle', '[ loop'), false); flag(toX(loop[1], w), L('boucle ]', 'loop ]'), false, true); }
   }, [audio, start, end, loopOn, loop, zoom, scroll, limit, view0, visible, total]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hit = (x: number, y: number, w: number, h: number): Handle | null => {
@@ -339,32 +340,34 @@ export function Synth({ active, connected, busy, targets, onStage, incoming, inc
       onDrop={async (e) => { e.preventDefault(); const f = await droppedFiles(e.dataTransfer); void openFile(f[0]); }}>
       <div className="row wrap synth-head">
         <h1>synth</h1>
-        {audio && <label className="field-inline">nom <input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} /></label>}
+        {audio && <label className="field-inline">{L('nom', 'name')} <input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} /></label>}
         {audio && (
           <span className="label" style={{ marginRight: 'auto' }}>
-            {fmt(end - start)}{tooLong ? ` · plus de ${x2 ? 12 : 6} s : la fin sera coupée` : ''}
+            {fmt(end - start)}{tooLong ? L(` · plus de ${x2 ? 12 : 6} s : la fin sera coupée`, ` · over ${x2 ? 12 : 6} s: the end will be cut`) : ''}
             {loopOn ? ` · boucle ${fmt(loop[1] - loop[0])}` : ''}
           </span>
         )}
         <div className="row wrap">
-          <button type="button" className={`btn ${audio ? '' : 'primary'}`} onClick={() => fileInput.current?.click()}>ouvrir un son</button>
+          <button type="button" className={`btn ${audio ? '' : 'primary'}`} onClick={() => fileInput.current?.click()}>{L('ouvrir un son', 'open a sound')}</button>
           <input ref={fileInput} type="file" hidden accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void openFile(f); }} />
         </div>
       </div>
       {!audio && (
         <div className="drop">
-          <p><strong>Glisse un son ici</strong> (Finder, bibliothèque), ouvre un sample synth OP-1 pour le modifier, ou envoie une prise du sampler.</p>
-          <p className="label">Un sample synth se joue sur bass, lead, arp ou chord : une note par touche, accordé sur sa note de base. 6 s au plus (12 s en ×2).</p>
+          {L('fr', 'en') === 'en'
+            ? <p><strong>Drop a sound here</strong> (Finder, library), open an OP-1 synth sample to edit it, or send a take from the sampler.</p>
+            : <p><strong>Glisse un son ici</strong> (Finder, bibliothèque), ouvre un sample synth OP-1 pour le modifier, ou envoie une prise du sampler.</p>}
+          <p className="label">{L('Un sample synth se joue sur bass, lead, arp ou chord : une note par touche, accordé sur sa note de base. 6 s au plus (12 s en ×2).', 'A synth sample plays on bass, lead, arp or chord: one note per key, tuned to its root note. 6 s at most (12 s at ×2).')}</p>
         </div>
       )}
       {error && <p className="msg error">{error}</p>}
 
       {audio && (
         <>
-          <section className="synth-editor" aria-label="Début, fin et boucle">
+          <section className="synth-editor" aria-label={L('Début, fin et boucle', 'Start, end and loop')}>
             <canvas ref={canvas} className="synth-canvas" role="img" tabIndex={0}
-              aria-label={`Forme d’onde : début ${fmt(start)}, fin ${fmt(end)}${loopOn ? `, boucle de ${fmt(loop[0])} à ${fmt(loop[1])}` : ''}`}
+              aria-label={L(`Forme d’onde : début ${fmt(start)}, fin ${fmt(end)}${loopOn ? `, boucle de ${fmt(loop[0])} à ${fmt(loop[1])}` : ''}`, `Waveform: start ${fmt(start)}, end ${fmt(end)}${loopOn ? `, loop from ${fmt(loop[0])} to ${fmt(loop[1])}` : ''}`)}
               onPointerDown={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
                 drag.current = hit(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
@@ -390,58 +393,58 @@ export function Synth({ active, connected, busy, targets, onStage, incoming, inc
                   <input type="range" min={0} max={1000} value={Math.round(scroll * 1000)} onChange={(e) => setScroll(Number(e.target.value) / 1000)} />
                 </label>
               )}
-              {loopOn && <button type="button" className="btn small" onClick={() => { setZoom(16); setScroll(Math.max(0, Math.min(1, (loop[1] - total / 32) / (total - total / 16)))); }}>zoom sur la fin de boucle</button>}
-              <span className="label">Glisse les poignées « début », « fin » et « boucle ». La ligne pointillée marque la limite de {x2 ? 12 : 6} s.</span>
+              {loopOn && <button type="button" className="btn small" onClick={() => { setZoom(16); setScroll(Math.max(0, Math.min(1, (loop[1] - total / 32) / (total - total / 16)))); }}>{L('zoom sur la fin de boucle', 'zoom on the loop end')}</button>}
+              <span className="label">{L(`Glisse les poignées « début », « fin » et « boucle ». La ligne pointillée marque la limite de ${x2 ? 12 : 6} s.`, `Drag the “start”, “end” and “loop” handles. The dotted line marks the ${x2 ? 12 : 6} s limit.`)}</span>
             </div>
           </section>
 
           <div className="synth-grid">
             <section className="out" aria-labelledby="loop-title">
-              <h3 id="loop-title">boucle</h3>
-              <label className="check"><input type="checkbox" checked={loopOn} onChange={(e) => toggleLoop(e.target.checked)} /> boucler tant que la note est tenue</label>
+              <h3 id="loop-title">{L('boucle', 'loop')}</h3>
+              <label className="check"><input type="checkbox" checked={loopOn} onChange={(e) => toggleLoop(e.target.checked)} /> {L('boucler tant que la note est tenue', 'loop while the note is held')}</label>
               {loopOn && <>
                 <label className="field">fondu de boucle : {xfadeMs} ms
                   <input type="range" min={0} max={250} step={5} value={xfadeMs} onChange={(e) => setXfadeMs(Number(e.target.value))} />
                 </label>
-                <label className="check"><input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} /> caler sur les passages par zéro (pas de clic)</label>
+                <label className="check"><input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} /> {L('caler sur les passages par zéro (pas de clic)', 'snap to zero crossings (no click)')}</label>
               </>}
-              <p className="label">Sans boucle, la note joue une fois jusqu’à la fin.</p>
+              <p className="label">{L('Sans boucle, la note joue une fois jusqu’à la fin.', 'Without a loop, the note plays once to the end.')}</p>
             </section>
 
             <section className="out" aria-labelledby="root-title">
-              <h3 id="root-title">note de base</h3>
+              <h3 id="root-title">{L('note de base', 'root note')}</h3>
               <div className="row wrap" style={{ justifyContent: 'flex-start' }}>
                 <select aria-label="Note" value={((rootMidi % 12) + 12) % 12} onChange={(e) => setRootMidi(12 * Math.floor(rootMidi / 12) + Number(e.target.value))}>
-                  {NOTE_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
+                  {noteNames().map((n, i) => <option key={i} value={i}>{n}</option>)}
                 </select>
                 <select aria-label="Octave" value={Math.floor(rootMidi / 12) - 1} onChange={(e) => setRootMidi((Number(e.target.value) + 1) * 12 + (((rootMidi % 12) + 12) % 12))}>
                   {[0, 1, 2, 3, 4, 5, 6, 7].map((o) => <option key={o} value={o}>{o}</option>)}
                 </select>
               </div>
-              <label className="field">accord fin : {rootCents > 0 ? '+' : rootCents < 0 ? '−' : ''}{Math.abs(rootCents)} cents
+              <label className="field">{L('accord fin', 'fine tune')} : {rootCents > 0 ? '+' : rootCents < 0 ? '−' : ''}{Math.abs(rootCents)} cents
                 <input type="range" min={-50} max={50} value={rootCents} onChange={(e) => setRootCents(Number(e.target.value))} />
               </label>
               <div className="row wrap" style={{ justifyContent: 'flex-start' }}>
-                <button type="button" className="btn small" onClick={() => audio && detect(audio, start, end)}>détecter</button>
-                <button type="button" className="btn small" onClick={() => { setRootMidi(60); setRootCents(0); setDetected('hauteur d’origine sur Do 4'); }}>Do 4</button>
+                <button type="button" className="btn small" onClick={() => audio && detect(audio, start, end)}>{L('détecter', 'detect')}</button>
+                <button type="button" className="btn small" onClick={() => { setRootMidi(60); setRootCents(0); setDetected(L('hauteur d’origine sur Do 4', 'original pitch on C 4')); }}>{L('Do 4', 'C 4')}</button>
               </div>
               {detected && <p className="label">{detected}</p>}
             </section>
 
             <section className="out" aria-labelledby="sound-title">
-              <h3 id="sound-title">son</h3>
+              <h3 id="sound-title">{L('son', 'sound')}</h3>
               <label className="field">volume : {gainDb > 0 ? '+' : ''}{gainDb} dB
                 <input type="range" min={-24} max={12} step={0.5} value={gainDb} onChange={(e) => setGainDb(Number(e.target.value))} />
               </label>
-              <label className="check"><input type="checkbox" checked={normalize} onChange={(e) => setNormalize(e.target.checked)} /> normaliser (−1 dBFS)</label>
-              <label className="check"><input type="checkbox" checked={x2} onChange={(e) => setX2(e.target.checked)} /> vitesse ×2 : jusqu’à 12 s, même hauteur, grain lo-fi</label>
-              <button type="button" className="btn small" onClick={reverse}>inverser le son</button>
+              <label className="check"><input type="checkbox" checked={normalize} onChange={(e) => setNormalize(e.target.checked)} /> {L('normaliser (−1 dBFS)', 'normalize (−1 dBFS)')}</label>
+              <label className="check"><input type="checkbox" checked={x2} onChange={(e) => setX2(e.target.checked)} /> {L('vitesse ×2 : jusqu’à 12 s, même hauteur, grain lo-fi', 'speed ×2: up to 12 s, same pitch, lo-fi grain')}</label>
+              <button type="button" className="btn small" onClick={reverse}>{L('inverser le son', 'reverse the sound')}</button>
             </section>
 
             <section className="out" aria-labelledby="synth-out">
-              <h3 id="synth-out">garder</h3>
+              <h3 id="synth-out">{L('garder', 'keep')}</h3>
               <div className="row wrap" style={{ justifyContent: 'flex-start' }}>
-                <select aria-label="Piste" value={track} onChange={(e) => setTrack(Number(e.target.value))}>
+                <select aria-label={L('Piste', 'Track')} value={track} onChange={(e) => setTrack(Number(e.target.value))}>
                   {TRACKS.map(([t, l]) => <option key={t} value={t}>{l}</option>)}
                 </select>
                 <select aria-label="Slot" value={slot ?? ''} disabled={!connected} onChange={(e) => setSlot(e.target.value ? Number(e.target.value) : null)}>
@@ -450,28 +453,28 @@ export function Synth({ active, connected, busy, targets, onStage, incoming, inc
                 </select>
               </div>
               <button type="button" className="btn primary" disabled={!connected || slot === null || busy || !rendered}
-                onClick={() => { onStage(build(), track, slot!); setNote(`« ${name} » ajouté au push.`); }}>ajouter au push</button>
-              {!connected && <p className="label">Connecte l’OP-Z pour choisir un slot.</p>}
-              <button type="button" className="btn small" disabled={!rendered} onClick={() => download(`${name || 'synth'}.aif`, build().data, 'audio/aiff')}>exporter le .aif</button>
+                onClick={() => { onStage(build(), track, slot!); setNote(L(`« ${name} » ajouté au push.`, `“${name}” added to the push.`)); }}>{L('ajouter au push', 'add to the push')}</button>
+              {!connected && <p className="label">{L('Connecte l’OP-Z pour choisir un slot.', 'Connect the OP-Z to pick a slot.')}</p>}
+              <button type="button" className="btn small" disabled={!rendered} onClick={() => download(`${name || 'synth'}.aif`, build().data, 'audio/aiff')}>{L('exporter le .aif', 'export the .aif')}</button>
               {note && <p className="label">{note}</p>}
             </section>
           </div>
 
           <section className="synth-keys" aria-labelledby="keys-title">
             <div className="row wrap">
-              <h3 id="keys-title">jouer</h3>
+              <h3 id="keys-title">{L('jouer', 'play')}</h3>
               <div className="row">
-                <button type="button" className="btn small" aria-label="Octave plus bas" onClick={() => setOctave((o) => Math.max(1, o - 1))}>Z −</button>
+                <button type="button" className="btn small" aria-label={L('Octave plus bas', 'Octave down')} onClick={() => setOctave((o) => Math.max(1, o - 1))}>Z −</button>
                 <span className="label">octave {octave}</span>
-                <button type="button" className="btn small" aria-label="Octave plus haut" onClick={() => setOctave((o) => Math.min(7, o + 1))}>X +</button>
+                <button type="button" className="btn small" aria-label={L('Octave plus haut', 'Octave up')} onClick={() => setOctave((o) => Math.min(7, o + 1))}>X +</button>
               </div>
             </div>
-            <div className="piano" role="group" aria-label="Clavier">
+            <div className="piano" role="group" aria-label={L('Clavier', 'Keyboard')}>
               {keyList.map((m, i) => {
                 const black = BLACK.has(m % 12);
                 return (
                   <button key={m} type="button" className={`pk ${black ? 'black' : 'white'} ${held.has(m) ? 'on' : ''} ${m === rootMidi ? 'root' : ''}`}
-                    aria-label={`${noteName(m)}${m === rootMidi ? ', note de base' : ''}`}
+                    aria-label={`${noteName(m)}${m === rootMidi ? `, ${L('note de base', 'root note')}` : ''}`}
                     onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); noteOn(m); }}
                     onPointerUp={() => noteOff(m)} onPointerCancel={() => noteOff(m)}>
                     {!black && <span>{i < KEYS.length ? KEYS[i]!.toUpperCase() : ''}{m % 12 === 0 ? <em>{noteName(m)}</em> : null}</span>}
@@ -480,7 +483,7 @@ export function Synth({ active, connected, busy, targets, onStage, incoming, inc
                 );
               })}
             </div>
-            <p className="label">Clavier de l’ordinateur : A W S E D F T G Y H U J K… · Z / X : octave. Relâcher la note arrête la boucle, comme sur l’OP-Z.</p>
+            <p className="label">{L('Clavier de l’ordinateur : A W S E D F T G Y H U J K… · Z / X : octave. Relâcher la note arrête la boucle, comme sur l’OP-Z.', 'Computer keyboard: A W S E D F T G Y H U J K… · Z / X: octave. Releasing the note stops the loop, as on the OP-Z.')}</p>
           </section>
 
         </>

@@ -3,10 +3,15 @@
 // seul le modèle (~172 Mo) est téléchargé une fois depuis Hugging Face, puis gardé dans le cache du navigateur.
 
 import { SAMPLE_RATE } from '../core/op1meta';
+import { L } from '../i18n';
+
 
 export const STEMS = ['drums', 'bass', 'vocals', 'other'] as const;
 export type StemName = (typeof STEMS)[number];
-export const STEM_LABEL: Record<StemName, string> = { drums: 'batterie', bass: 'basse', vocals: 'voix', other: 'le reste' };
+export const STEM_LABEL: Record<StemName, string> = {
+  get drums() { return L('batterie', 'drums'); }, get bass() { return L('basse', 'bass'); },
+  get vocals() { return L('voix', 'vocals'); }, get other() { return L('le reste', 'other'); },
+};
 
 const MODEL_URL = 'https://huggingface.co/timcsy/demucs-web-onnx/resolve/main/htdemucs_embedded.onnx';
 const ORT_VERSION = '1.31.1';
@@ -28,9 +33,9 @@ async function modelBuffer(onProgress: (p: StemProgress) => void): Promise<Array
   if (hit) return hit.arrayBuffer();
   let res: Response;
   try { res = await fetch(MODEL_URL); } catch {
-    throw new Error('téléchargement du modèle impossible (connexion Internet, ou huggingface.co bloqué ?)');
+    throw new Error(L('téléchargement du modèle impossible (connexion Internet, ou huggingface.co bloqué ?)', 'couldn’t download the model (Internet connection, or huggingface.co blocked?)'));
   }
-  if (!res.ok || !res.body) throw new Error(`modèle introuvable (${res.status})`);
+  if (!res.ok || !res.body) throw new Error(L(`modèle introuvable (${res.status})`, `model not found (${res.status})`));
   const total = Number(res.headers.get('Content-Length') ?? 0) || 172_000_000;
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];

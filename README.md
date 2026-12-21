@@ -1,4 +1,4 @@
-# sample/z — gestionnaire de samples OP-Z
+# chumz — gestionnaire de samples OP-Z
 
 Web app (Chrome ou Edge) qui envoie des samples sur l'OP-Z **en direct par USB, sans content mode ni redémarrage**,
 et codec .aif OP-1 en TypeScript.
@@ -51,6 +51,10 @@ Le bouton **démo** fait tout cela contre un OP-Z simulé, sans appareil.
 - Aucun autre sample perso ne perd jamais son slot (vérifié avant l'écriture et à la relecture).
 - Nos packs vont dans `samplepacks/opzk_<nom>.aif`, hors du nettoyage du content mode et du budget de 24 Mo.
 - Backup des réglages (IndexedDB) avant chaque écriture ; carte des slots restaurée si la relecture diffère.
+
+## Langue
+
+L’interface existe en français et en anglais : boutons **FR / EN** dans l’en-tête. Le choix est gardé dans le navigateur ; au premier lancement, chumz prend la langue du navigateur. Chaque texte est écrit dans les deux langues là où il sert (`L('vide', 'empty')`, module `src/i18n.ts`). Les tests tournent en français.
 
 ## Noms des moteurs à l’écran
 
@@ -113,7 +117,7 @@ Bouton **backup** dans l’en-tête. Chaque backup est téléchargé en `.zip` d
 
 Onglet **bibliothèque**, ou bouton **navigateur** pour l’avoir à gauche du kit builder et des slots (comme le navigateur d’Ableton).
 
-- **Dossiers** : « + ajouter » un dossier de ton disque. Chrome garde l’accès (un clic « autoriser » peut être demandé à une nouvelle session). sample/z ne fait que lire : rien n’est modifié, déplacé ni copié.
+- **Dossiers** : « + ajouter » un dossier de ton disque. Chrome garde l’accès (un clic « autoriser » peut être demandé à une nouvelle session). chumz ne fait que lire : rien n’est modifié, déplacé ni copié.
 - **Navigation au clavier** : flèches haut/bas, droite pour ouvrir un dossier, gauche pour le fermer ou remonter, espace ou entrée pour écouter, Cmd+F pour chercher. Shift ou Cmd + clic : plusieurs sons.
 - **Préécoute** automatique à la sélection (désactivable), forme d’onde.
 - **Recherche** sur tous les dossiers (tous les mots, accents ignorés) ; **filtres** de format et de durée (≤ 12 s pour un kit, ≤ 6 s pour un sample synth). Les durées wav/aif sont lues dans l’en-tête, les autres à la première écoute.

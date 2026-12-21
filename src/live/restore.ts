@@ -1,4 +1,4 @@
-// Restaurer un backup .zip (fait par sample/z) sur l'OP-Z, par USB en mode normal.
+// Restaurer un backup .zip (fait par chumz) sur l'OP-Z, par USB en mode normal.
 //
 // - Projets : réécriture de projects/projectNN.opz par le service de fichiers. Prouvé sur un OP-Z (OP-FREE
 //   research/patterns.md H-P1) : l'OP-Z recharge le projet aussitôt. Le projet ouvert perd ses changements non
@@ -10,6 +10,7 @@
 
 import { unzipSync } from 'fflate';
 import { type Opz, SLOTS, loads, project as proj } from '../vendor/opz-core/index.ts';
+import { L } from '../i18n';
 
 export interface SampleInBackup { path: string; track: number; slot: number; name: string; data: Uint8Array }
 
@@ -30,7 +31,7 @@ const SAMPLE_RE = /(?:^|\/)samplepacks\/(\d+)-[a-z0-9]+\/(\d\d)\/([^/]+)\.aif$/i
 /** Lit un .zip de backup. Accepte aussi un zip du disque fait à la main (dossier racine quelconque). */
 export function parseBackupZip(zip: Uint8Array): ParsedBackup {
   let files: Record<string, Uint8Array>;
-  try { files = unzipSync(zip); } catch { throw new Error('ce fichier n’est pas un .zip lisible'); }
+  try { files = unzipSync(zip); } catch { throw new Error(L('ce fichier n’est pas un .zip lisible', 'this file isn’t a readable .zip')); }
   const out: ParsedBackup = { kind: 'inconnu', created: null, projects: new Map(), slots: null, samples: [], placeholders: [], problems: [] };
   for (const [path, data] of Object.entries(files)) {
     if (path.endsWith('/') || path.split('/').some((p) => p.startsWith('.') || p === '__MACOSX')) continue;
@@ -50,7 +51,7 @@ export function parseBackupZip(zip: Uint8Array): ParsedBackup {
         proj.Project.parse(data);
         out.projects.set(n, data);
       } catch (e) {
-        out.problems.push(`projet ${n} illisible (${(e as Error).message}) : ignoré`);
+        out.problems.push(L(`projet ${n} illisible (${(e as Error).message}) : ignoré`, `project ${n} unreadable (${(e as Error).message}): skipped`));
       }
       continue;
     }
@@ -68,7 +69,7 @@ export function parseBackupZip(zip: Uint8Array): ParsedBackup {
   if (out.kind === 'inconnu') out.kind = out.slots ? 'usb' : out.samples.length || out.placeholders.length ? 'disque' : 'inconnu';
   out.samples.sort((a, b) => a.track - b.track || a.slot - b.slot);
   out.placeholders = [...new Set(out.placeholders)].sort();
-  if (!out.projects.size && !out.slots && !out.samples.length) out.problems.push('rien à restaurer dans ce .zip');
+  if (!out.projects.size && !out.slots && !out.samples.length) out.problems.push(L('rien à restaurer dans ce .zip', 'nothing to restore in this .zip'));
   return out;
 }
 
@@ -91,7 +92,7 @@ export async function restoreProjects(
   const numbers = [...wanted.keys()].sort((a, b) => a - b);
   const res: ProjectRestoreResult = { ok: false, written: [], failed: [], rolledBack: false, errors: [] };
   if (!numbers.length) { res.ok = true; return res; }
-  for (const n of numbers) if (!before.has(n)) { res.errors.push(`projet ${n} : pas de copie de sécurité, rien écrit`); return res; }
+  for (const n of numbers) if (!before.has(n)) { res.errors.push(L(`projet ${n} : pas de copie de sécurité, rien écrit`, `project ${n}: no safety copy, nothing written`)); return res; }
 
   onStep?.(`envoi de ${numbers.length} projet${numbers.length > 1 ? 's' : ''}`);
   await opz.push(numbers.map((n) => [proj.projectPath(n), wanted.get(n)!] as [string, Uint8Array]));
@@ -105,13 +106,13 @@ export async function restoreProjects(
   });
   if (!res.failed.length) { res.ok = true; return res; }
 
-  onStep?.('retour en arrière');
-  res.errors.push(`relecture différente pour ${res.failed.map((n) => `projet ${n}`).join(', ')} : tous les projets reviennent comme avant`);
+  onStep?.(L('retour en arrière', 'rolling back'));
+  res.errors.push(L(`relecture différente pour ${res.failed.map((n) => `projet ${n}`).join(', ')} : tous les projets reviennent comme avant`, `read-back differs for ${res.failed.map((n) => `project ${n}`).join(', ')}: every project goes back to how it was`));
   try {
     await opz.push(numbers.map((n) => [proj.projectPath(n), before.get(n)!] as [string, Uint8Array]));
     res.rolledBack = true;
   } catch (e) {
-    res.errors.push(`retour en arrière impossible : ${(e as Error).message}. Le backup de sécurité est dans l’historique.`);
+    res.errors.push(L(`retour en arrière impossible : ${(e as Error).message}. Le backup de sécurité est dans l’historique.`, `couldn’t roll back: ${(e as Error).message}. The safety backup is in the history.`));
   }
   return res;
 }

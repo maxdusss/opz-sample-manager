@@ -1,5 +1,7 @@
 // Bibliothèque de samples (comme le navigateur d'Ableton) : index des dossiers choisis, recherche, arborescence,
 // durée lue dans l'en-tête. Rien ici n'écrit sur le disque.
+import { L } from '../i18n';
+
 
 export const AUDIO_EXT = ['wav', 'aif', 'aiff', 'mp3', 'flac', 'ogg', 'm4a', 'aac', 'opus'] as const;
 export type Format = 'wav' | 'aif' | 'mp3' | 'flac' | 'autre';
@@ -215,8 +217,8 @@ export function visibleRows(place: string, label: string, tree: Folder, open: Se
 
 export function formatDuration(s: number | undefined): string {
   if (s === undefined) return '';
-  if (s < 10) return `${s.toFixed(2).replace('.', ',')} s`;
-  if (s < 60) return `${s.toFixed(1).replace('.', ',')} s`;
+  if (s < 10) return `${s.toFixed(2).replace('.', L(',', '.'))} s`;
+  if (s < 60) return `${s.toFixed(1).replace('.', L(',', '.'))} s`;
   const m = Math.floor(s / 60);
   return `${m}:${String(Math.round(s - m * 60)).padStart(2, '0')}`;
 }

@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RPM_33_TO_45, encodeWav, rateOf, toInt16, trimBounds, varispeed } from '../core/varispeed';
 import { decodeMono44k } from './audio';
@@ -29,8 +30,8 @@ const WORKLET = `class R extends AudioWorkletProcessor{process(i){const x=i[0];i
   + `const k=Math.floor(p),f=p-k,a=b[k],c=b[k+1<L?k+1:(this.loop?0:k)];out[i]=a+(c-a)*f;this.p=p+this.r}`
   + `if(++this.k%4===0)this.port.postMessage({pos:this.p,rate:this.r});return true}}registerProcessor('samplez-vinyl',V);`;
 
-const fmt = (s: number) => `${s.toFixed(2).replace('.', ',')} s`;
-const semis = (p: number) => `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(2).replace('.', ',')}`;
+const fmt = (s: number) => `${s.toFixed(2).replace('.', L(',', '.'))} s`;
+const semis = (p: number) => `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(2).replace('.', L(',', '.'))}`;
 const stamp = () => { const d = new Date(); return `sample ${String(d.getHours()).padStart(2, '0')}h${String(d.getMinutes()).padStart(2, '0')}`; };
 
 export function Sampler({ onToKit, onToSynth }: Props) {
@@ -117,12 +118,12 @@ export function Sampler({ onToKit, onToSynth }: Props) {
         void listDevices(); // les noms des entrées n'apparaissent qu'une fois l'accès donné
       }
     } catch (e) {
-      if ((e as Error).name !== 'NotAllowedError' && (e as Error).name !== 'AbortError') setError(`source impossible : ${(e as Error).message}`);
+      if ((e as Error).name !== 'NotAllowedError' && (e as Error).name !== 'AbortError') setError(L(`source impossible : ${(e as Error).message}`, `couldn’t open the source: ${(e as Error).message}`));
       return;
     }
     if (!s.getAudioTracks().length) {
       s.getTracks().forEach((t) => t.stop());
-      setError('Aucun son partagé. Choisis un onglet Chrome et coche « Partager aussi l’audio de l’onglet ».');
+      setError(L('Aucun son partagé. Choisis un onglet Chrome et coche « Partager aussi l’audio de l’onglet ».', 'No sound shared. Pick a Chrome tab and tick “Also share tab audio”.'));
       return;
     }
     const c = await audioCtx();
@@ -169,7 +170,7 @@ export function Sampler({ onToKit, onToSynth }: Props) {
     for (const c of all) { x.set(c, o); o += c.length; }
     setStatus(stream.current ? 'armed' : 'off');
     const [a, b] = trimBounds(x);
-    if (b - a < RATE / 20) { setNote('Rien d’enregistré : le son était silencieux.'); return; }
+    if (b - a < RATE / 20) { setNote(L('Rien d’enregistré : le son était silencieux.', 'Nothing recorded: the sound was silent.')); return; }
     load(x.slice(a, b), stamp());
   }
 
@@ -180,7 +181,7 @@ export function Sampler({ onToKit, onToSynth }: Props) {
     setAudio(x);
     setSel([0, x.length]);
     setName(label);
-    setNote(`${fmt(x.length / RATE)} enregistrées. Glisse sur la forme d’onde pour choisir la partie à garder.`);
+    setNote(L(`${fmt(x.length / RATE)} enregistrées. Glisse sur la forme d’onde pour choisir la partie à garder.`, `${fmt(x.length / RATE)} recorded. Drag on the waveform to pick the part to keep.`));
   };
 
   const openFile = async (f: File | undefined) => {
@@ -188,7 +189,7 @@ export function Sampler({ onToKit, onToSynth }: Props) {
     try {
       const i = await decodeMono44k(f);
       load(Float32Array.from(i, (v) => v / 32768), f.name.replace(/\.[^.]+$/, ''));
-    } catch { setError(`${f.name} : format illisible`); }
+    } catch { setError(L(`${f.name} : format illisible`, `${f.name}: unreadable format`)); }
   };
 
   // -- lecture ---------------------------------------------------------------------------------------------------
@@ -392,37 +393,43 @@ export function Sampler({ onToKit, onToSynth }: Props) {
   const outSeconds = selLen / rate / RATE;
   const result = () => toInt16(varispeed(audio!.subarray(sel[0], sel[1]), rate));
 
-  const label = `${semis(pitch)} demi-tons · ×${rate.toFixed(2).replace('.', ',')}`;
+  const label = `${semis(pitch)} ${L('demi-tons', 'semitones')} · ×${rate.toFixed(2).replace('.', L(',', '.'))}`;
 
   return (
     <div className="sampler">
       <div className="row wrap">
         <h1>sampler</h1>
         <div className="row wrap">
-          <button type="button" className={`btn ${sourceKind === 'tab' ? 'primary' : ''}`} disabled={status === 'rec'} onClick={() => void connect('tab')}>capturer un onglet</button>
+          <button type="button" className={`btn ${sourceKind === 'tab' ? 'primary' : ''}`} disabled={status === 'rec'} onClick={() => void connect('tab')}>{L('capturer un onglet', 'capture a tab')}</button>
           <span className="row">
-            <button type="button" className={`btn ${sourceKind === 'input' ? 'primary' : ''}`} disabled={status === 'rec'} onClick={() => void connect('input')}>entrée audio</button>
+            <button type="button" className={`btn ${sourceKind === 'input' ? 'primary' : ''}`} disabled={status === 'rec'} onClick={() => void connect('input')}>{L('entrée audio', 'audio input')}</button>
             {devices.length > 1 && (
-              <select aria-label="Entrée audio" value={deviceId} disabled={status === 'rec'} onChange={(e) => setDeviceId(e.target.value)}>
-                <option value="">entrée par défaut</option>
-                {devices.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `entrée ${i + 1}`}</option>)}
+              <select aria-label={L('Entrée audio', 'Audio input')} value={deviceId} disabled={status === 'rec'} onChange={(e) => setDeviceId(e.target.value)}>
+                <option value="">{L('entrée par défaut', 'default input')}</option>
+                {devices.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `${L('entrée', 'input')} ${i + 1}`}</option>)}
               </select>
             )}
           </span>
-          <button type="button" className="btn" onClick={() => fileInput.current?.click()}>ouvrir un fichier</button>
+          <button type="button" className="btn" onClick={() => fileInput.current?.click()}>{L('ouvrir un fichier', 'open a file')}</button>
           <input ref={fileInput} type="file" hidden accept="audio/*,.aif,.aiff,.wav,.mp3,.flac"
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void openFile(f); }} />
-          {status !== 'off' && <button type="button" className="btn dashed" disabled={status === 'rec'} onClick={disconnect}>couper la source</button>}
+          {status !== 'off' && <button type="button" className="btn dashed" disabled={status === 'rec'} onClick={disconnect}>{L('couper la source', 'stop the source')}</button>}
         </div>
       </div>
 
-      {status === 'off' && !audio && (
-        <p className="muted">
-          <strong>Capturer un onglet :</strong> lance ta vidéo dans un autre onglet, clique ici, choisis cet onglet et coche
-          « Partager aussi l’audio de l’onglet ». <strong>Entrée audio :</strong> ta carte son, un micro ou une platine.
-          Tu peux aussi glisser un son de la bibliothèque sur le disque.
-        </p>
-      )}
+      {status === 'off' && !audio && (L('fr', 'en') === 'en' ? (
+          <p className="muted">
+            <strong>Capture a tab:</strong> start your video in another tab, click here, pick that tab and tick
+            “Also share tab audio”. <strong>Audio input:</strong> your sound card, a mic or a turntable.
+            You can also drop a sound from the library onto the record.
+          </p>
+        ) : (
+          <p className="muted">
+            <strong>Capturer un onglet :</strong> lance ta vidéo dans un autre onglet, clique ici, choisis cet onglet et coche
+            « Partager aussi l’audio de l’onglet ». <strong>Entrée audio :</strong> ta carte son, un micro ou une platine.
+            Tu peux aussi glisser un son de la bibliothèque sur le disque.
+          </p>
+        ))}
       {error && <p className="msg error">{error}</p>}
 
       <div className="sampler-deck"
@@ -430,7 +437,7 @@ export function Sampler({ onToKit, onToSynth }: Props) {
         onDrop={async (e) => { e.preventDefault(); const f = await droppedFiles(e.dataTransfer); void openFile(f[0]); }}>
         <div className="turntable">
           <svg viewBox="0 0 260 260" className={`disc ${audio && status !== 'rec' ? 'scratch' : ''}`} role="img"
-            aria-label={`Disque ${status === 'rec' ? 'qui enregistre' : playing ? 'qui joue' : 'à l’arrêt'}, pitch ${label}. Glisse dessus pour le faire tourner (scratch).`}
+            aria-label={L(`Disque ${status === 'rec' ? 'qui enregistre' : playing ? 'qui joue' : 'à l’arrêt'}, pitch ${label}. Glisse dessus pour le faire tourner (scratch).`, `Record ${status === 'rec' ? 'recording' : playing ? 'playing' : 'stopped'}, pitch ${label}. Drag on it to spin it (scratch).`)}
             onPointerDown={(e) => void onDiscDown(e)} onPointerMove={onDiscMove} onPointerUp={onDiscUp} onPointerCancel={onDiscUp}>
             <circle cx="130" cy="130" r="128" fill="#fff" stroke="#000" strokeWidth="1" />
             <g ref={disc}>
@@ -441,7 +448,7 @@ export function Sampler({ onToKit, onToSynth }: Props) {
               <path d="M 130 10 A 120 120 0 0 1 220 50" fill="none" stroke="#555" strokeWidth="3" strokeLinecap="round" opacity=".6" />
               <circle cx="130" cy="130" r="46" fill="#fff" />
               <rect x="128.5" y="86" width="3" height="16" fill="#000" />
-              <text x="130" y="126" textAnchor="middle" className="disc-brand">sample/z</text>
+              <text x="130" y="126" textAnchor="middle" className="disc-brand">chumz</text>
               <text x="130" y="144" textAnchor="middle" className="disc-sub">{status === 'rec' ? '● rec' : '33 ⅓'}</text>
               <circle cx="130" cy="130" r="3.5" fill="#000" />
             </g>
@@ -453,56 +460,56 @@ export function Sampler({ onToKit, onToSynth }: Props) {
           </svg>
           <div className="deck-buttons">
             {status === 'rec'
-              ? <button type="button" className="btn primary rec on" onClick={stopRecording}>■ arrêter · {fmt(recSeconds)}</button>
-              : <button type="button" className="btn primary rec" disabled={status !== 'armed'} onClick={startRecording}>● enregistrer</button>}
+              ? <button type="button" className="btn primary rec on" onClick={stopRecording}>■ {L('arrêter', 'stop')} · {fmt(recSeconds)}</button>
+              : <button type="button" className="btn primary rec" disabled={status !== 'armed'} onClick={startRecording}>● {L('enregistrer', 'record')}</button>}
             {playing
               ? <button type="button" className="btn" onClick={stopButton}>■ stop</button>
-              : <button type="button" className="btn" disabled={!audio || status === 'rec'} onClick={() => void play()}>▶ jouer</button>}
-            <label className="check"><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} /> en boucle</label>
+              : <button type="button" className="btn" disabled={!audio || status === 'rec'} onClick={() => void play()}>▶ {L('jouer', 'play')}</button>}
+            <label className="check"><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} /> {L('en boucle', 'loop')}</label>
           </div>
           <div className="inertia">
-            <label className="check"><input type="checkbox" checked={inertia.on} onChange={(e) => setInertia({ ...inertia, on: e.target.checked })} /> effet platine (démarrage et arrêt progressifs)</label>
+            <label className="check"><input type="checkbox" checked={inertia.on} onChange={(e) => setInertia({ ...inertia, on: e.target.checked })} /> {L('effet platine (démarrage et arrêt progressifs)', 'turntable effect (gradual start and stop)')}</label>
             {inertia.on && (
-              <label className="field-inline">inertie
+              <label className="field-inline">{L('inertie', 'inertia')}
                 <input type="range" min={0.1} max={2} step={0.05} value={inertia.stop}
-                  aria-valuetext={`arrêt en ${inertia.stop.toFixed(2)} s`}
+                  aria-valuetext={L(`arrêt en ${inertia.stop.toFixed(2)} s`, `stops in ${inertia.stop.toFixed(2)} s`)}
                   onChange={(e) => { const v = Number(e.target.value); setInertia({ ...inertia, stop: v, start: Math.max(0.08, v * 0.55) }); }} />
-                <span className="label">{inertia.stop.toFixed(1).replace('.', ',')} s</span>
+                <span className="label">{inertia.stop.toFixed(1).replace('.', L(',', '.'))} s</span>
               </label>
             )}
           </div>
           {status !== 'off' && (
-            <div className="meter-in" aria-label="Niveau d’entrée">
+            <div className="meter-in" aria-label={L('Niveau d’entrée', 'Input level')}>
               <div className="bar"><div style={{ width: `${Math.min(100, level * 100)}%` }} /></div>
-              <span className="label">{sourceKind === 'tab' ? 'onglet' : 'entrée'} · {level >= 0.99 ? 'sature !' : level < 0.01 ? 'rien n’arrive' : 'ok'}</span>
+              <span className="label">{sourceKind === 'tab' ? L('onglet', 'tab') : L('entrée', 'input')} · {level >= 0.99 ? L('sature !', 'clipping!') : level < 0.01 ? L('rien n’arrive', 'nothing coming in') : 'ok'}</span>
             </div>
           )}
         </div>
 
         <div className="pitch">
           <div className="row"><span className="pitch-title">pitch</span><span className="pitch-value">{label}</span></div>
-          <input type="range" min={-12} max={12} step={0.01} value={pitch} aria-label="Pitch en demi-tons" aria-valuetext={label}
+          <input type="range" min={-12} max={12} step={0.01} value={pitch} aria-label={L('Pitch en demi-tons', 'Pitch in semitones')} aria-valuetext={label}
             onChange={(e) => setPitch(Number(e.target.value))} onDoubleClick={() => setPitch(0)} />
-          <div className="row label"><span>plus lent, plus grave</span><span>plus vite, plus aigu</span></div>
-          <div className="chips" role="group" aria-label="Raccourcis">
+          <div className="row label"><span>{L('plus lent, plus grave', 'slower, lower')}</span><span>{L('plus vite, plus aigu', 'faster, higher')}</span></div>
+          <div className="chips" role="group" aria-label={L('Raccourcis', 'Shortcuts')}>
             <button type="button" className="chip" onClick={() => setPitch(-12)}>−12 · ×½</button>
             <button type="button" className="chip" onClick={() => setPitch(-RPM_33_TO_45)}>45 → 33</button>
             <button type="button" className="chip" aria-pressed={pitch === 0} onClick={() => setPitch(0)}>0</button>
             <button type="button" className="chip" onClick={() => setPitch(RPM_33_TO_45)}>33 → 45</button>
             <button type="button" className="chip" onClick={() => setPitch(12)}>+12 · ×2</button>
           </div>
-          <div className="chips" role="group" aria-label="Réglage fin">
+          <div className="chips" role="group" aria-label={L('Réglage fin', 'Fine adjust')}>
             {[-1, -0.1, 0.1, 1].map((d) => (
-              <button key={d} type="button" className="chip" onClick={() => setPitch((p) => Math.max(-12, Math.min(12, Math.round((p + d) * 100) / 100)))}>{d > 0 ? '+' : '−'}{Math.abs(d).toString().replace('.', ',')}</button>
+              <button key={d} type="button" className="chip" onClick={() => setPitch((p) => Math.max(-12, Math.min(12, Math.round((p + d) * 100) / 100)))}>{d > 0 ? '+' : '−'}{Math.abs(d).toString().replace('.', L(',', '.'))}</button>
             ))}
           </div>
-          <p className="label">Comme une platine : la vitesse et la hauteur changent ensemble. Double-clic sur le curseur : retour à 0.</p>
+          <p className="label">{L('Comme une platine : la vitesse et la hauteur changent ensemble. Double-clic sur le curseur : retour à 0.', 'Like a turntable: speed and pitch change together. Double-click the slider: back to 0.')}</p>
         </div>
       </div>
 
-      <section className="sampler-wave" aria-label="Enregistrement">
+      <section className="sampler-wave" aria-label={L('Enregistrement', 'Recording')}>
         <canvas ref={wave} className="sampler-canvas" role="img"
-          aria-label={audio ? `Forme d’onde, ${fmt(audio.length / RATE)} ; sélection de ${fmt(selLen / RATE)}` : 'Aucun enregistrement'}
+          aria-label={audio ? L(`Forme d’onde, ${fmt(audio.length / RATE)} ; sélection de ${fmt(selLen / RATE)}`, `Waveform, ${fmt(audio.length / RATE)}; selection of ${fmt(selLen / RATE)}`) : L('Aucun enregistrement', 'No recording')}
           onPointerDown={(e) => { if (!audio) return; e.currentTarget.setPointerCapture(e.pointerId); dragFrom.current = posAt(e); }}
           onPointerMove={(e) => {
             if (dragFrom.current === null) return;
@@ -518,25 +525,25 @@ export function Sampler({ onToKit, onToSynth }: Props) {
       {audio && (
         <section className="sampler-out" aria-labelledby="out-title">
           <div className="row wrap">
-            <h2 id="out-title">garder</h2>
-            <label className="field-inline">nom <input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} /></label>
-            <span className="label">sélection {fmt(selLen / RATE)} → {fmt(outSeconds)} après pitch</span>
+            <h2 id="out-title">{L('garder', 'keep')}</h2>
+            <label className="field-inline">{L('nom', 'name')} <input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} /></label>
+            <span className="label">{L('sélection', 'selection')} {fmt(selLen / RATE)} → {fmt(outSeconds)} {L('après pitch', 'after pitch')}</span>
           </div>
           <div className="out-grid">
             <div className="out">
               <h3>kit</h3>
-              <p className="label">Ouvre la sélection dans l’éditeur de découpe du kit builder, sur la première touche libre.</p>
-              <button type="button" className="btn primary" onClick={() => { stopPlayback(); onToKit(name || 'sample', result()); }}>→ découper dans le kit</button>
+              <p className="label">{L('Ouvre la sélection dans l’éditeur de découpe du kit builder, sur la première touche libre.', 'Opens the selection in the kit builder’s slice editor, on the first free key.')}</p>
+              <button type="button" className="btn primary" onClick={() => { stopPlayback(); onToKit(name || 'sample', result()); }}>→ {L('découper dans le kit', 'slice in the kit')}</button>
             </div>
             <div className="out">
               <h3>synth</h3>
-              <p className="label">Ouvre la sélection dans l’éditeur synth : note de base détectée, boucle, clavier pour l’essayer.</p>
-              <button type="button" className="btn primary" onClick={() => { stopPlayback(); onToSynth(name || 'sample', result()); }}>→ ouvrir dans synth</button>
+              <p className="label">{L('Ouvre la sélection dans l’éditeur synth : note de base détectée, boucle, clavier pour l’essayer.', 'Opens the selection in the synth editor: detected root note, loop, a keyboard to try it.')}</p>
+              <button type="button" className="btn primary" onClick={() => { stopPlayback(); onToSynth(name || 'sample', result()); }}>→ {L('ouvrir dans synth', 'open in synth')}</button>
             </div>
             <div className="out">
-              <h3>fichier</h3>
-              <p className="label">La sélection avec son pitch, en .wav mono 44,1 kHz.</p>
-              <button type="button" className="btn" onClick={() => download(`${name || 'sample'}.wav`, encodeWav(result()), 'audio/wav')}>exporter le .wav</button>
+              <h3>{L('fichier', 'file')}</h3>
+              <p className="label">{L('La sélection avec son pitch, en .wav mono 44,1 kHz.', 'The selection with its pitch, as a mono 44.1 kHz .wav.')}</p>
+              <button type="button" className="btn" onClick={() => download(`${name || 'sample'}.wav`, encodeWav(result()), 'audio/wav')}>{L('exporter le .wav', 'export the .wav')}</button>
             </div>
           </div>
         </section>

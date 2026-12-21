@@ -1,5 +1,6 @@
 // Pitch façon platine (varispeed) : vitesse et hauteur bougent ensemble, comme un disque joué plus vite.
 
+import { L } from '../i18n';
 /** Facteur de vitesse pour un décalage en demi-tons (+12 = ×2, −12 = ×½). */
 export const rateOf = (semitones: number) => 2 ** (semitones / 12);
 
@@ -11,7 +12,7 @@ export const RPM_33_TO_45 = 12 * Math.log2(45 / (100 / 3));
  * Plus rapide = plus court et plus aigu.
  */
 export function varispeed(x: Float32Array, rate: number): Float32Array {
-  if (rate <= 0) throw new Error('vitesse invalide');
+  if (rate <= 0) throw new Error(L('vitesse invalide', 'invalid speed'));
   const n = Math.max(1, Math.floor(x.length / rate));
   const out = new Float32Array(n);
   const at = (i: number) => x[Math.min(x.length - 1, Math.max(0, i))]!;

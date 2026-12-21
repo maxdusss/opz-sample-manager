@@ -3,6 +3,7 @@
 // (24 par pas) ; au plus 2, 4 ou 8 notes par pas selon la piste ; les pistes de batterie jouent les touches 53 à 76.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { L } from '../i18n';
 import { project as proj } from '../vendor/opz-core/index.ts';
 
 export interface RollNote { s: number; note: number; velocity: number; duration: number; micro: number; age?: number }
@@ -21,21 +22,24 @@ interface Props {
 }
 
 const U = proj.STEP_UNITS;
-const NOTE = ['Do', 'Do♯', 'Ré', 'Ré♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
+const NOTE_FR = ['Do', 'Do♯', 'Ré', 'Ré♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
+const NOTE_EN = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const noteLetter = (i: number) => L(NOTE_FR[i]!, NOTE_EN[i]!);
 const BLACK = new Set([1, 3, 6, 8, 10]);
 
 /** Gammes, en demi-tons depuis la tonique. */
-export const SCALES: { name: string; steps: number[] }[] = [
-  { name: 'majeure', steps: [0, 2, 4, 5, 7, 9, 11] },
-  { name: 'mineure', steps: [0, 2, 3, 5, 7, 8, 10] },
-  { name: 'dorien', steps: [0, 2, 3, 5, 7, 9, 10] },
-  { name: 'phrygien', steps: [0, 1, 3, 5, 7, 8, 10] },
-  { name: 'lydien', steps: [0, 2, 4, 6, 7, 9, 11] },
-  { name: 'mixolydien', steps: [0, 2, 4, 5, 7, 9, 10] },
-  { name: 'mineure harmonique', steps: [0, 2, 3, 5, 7, 8, 11] },
-  { name: 'penta majeure', steps: [0, 2, 4, 7, 9] },
-  { name: 'penta mineure', steps: [0, 3, 5, 7, 10] },
-  { name: 'blues', steps: [0, 3, 5, 6, 7, 10] },
+const scale = (fr: string, en: string, steps: number[]) => ({ get name() { return L(fr, en); }, steps });
+export const SCALES: { readonly name: string; steps: number[] }[] = [
+  scale('majeure', 'major', [0, 2, 4, 5, 7, 9, 11]),
+  scale('mineure', 'minor', [0, 2, 3, 5, 7, 8, 10]),
+  scale('dorien', 'dorian', [0, 2, 3, 5, 7, 9, 10]),
+  scale('phrygien', 'phrygian', [0, 1, 3, 5, 7, 8, 10]),
+  scale('lydien', 'lydian', [0, 2, 4, 6, 7, 9, 11]),
+  scale('mixolydien', 'mixolydian', [0, 2, 4, 5, 7, 9, 10]),
+  scale('mineure harmonique', 'harmonic minor', [0, 2, 3, 5, 7, 8, 11]),
+  scale('penta majeure', 'major pentatonic', [0, 2, 4, 7, 9]),
+  scale('penta mineure', 'minor pentatonic', [0, 3, 5, 7, 10]),
+  scale('blues', 'blues', [0, 3, 5, 6, 7, 10]),
 ];
 
 export const inScale = (note: number, root: number, scale: number) =>
@@ -61,8 +65,8 @@ const stored = (k: string, d: number) => { const v = Number(localStorage.getItem
  *  manuel (touches 1…0) et des valeurs vues dans les fichiers (1, 2, 4, 8) ; inféré, à confirmer sur l'appareil. */
 export const STEP_LENGTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 export const stepMultiplier = (raw: number) => (raw >= 1 && raw <= 8 ? raw : raw === 9 ? 16 : raw === 10 ? 0 : 1);
-export const stepLengthLabel = (raw: number) => (raw === 10 ? 'sur trig' : `×${stepMultiplier(raw)}`);
-export const noteName = (n: number) => `${NOTE[n % 12]}${Math.floor(n / 12) - 1}`;
+export const stepLengthLabel = (raw: number) => (raw === 10 ? L('sur trig', 'on trig') : `×${stepMultiplier(raw)}`);
+export const noteName = (n: number) => `${noteLetter(n % 12)}${Math.floor(n / 12) - 1}`;
 const keyOf = (n: RollNote) => `${n.s}:${n.note}`;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 /** Une durée « ouverte » (−256, écrite par l'OP-Z) se dessine sur un pas. */
@@ -82,10 +86,11 @@ type Drag =
  *    si on part d'une note) sur la même hauteur ;
  *  - pinceau : le crayon, mais la hauteur suit le pointeur. */
 export type Tool = 'arrow' | 'pencil' | 'brush';
-const TOOLS: { id: Tool; name: string; key: string; icon: string }[] = [
-  { id: 'arrow', name: 'flèche', key: 'V', icon: 'M4 2l12 8-5.5 1.2L14 17l-2.2 1-2.6-5.6L5 16z' },
-  { id: 'pencil', name: 'crayon', key: 'B', icon: 'M3 17l1-4.2L13.6 3.2a1.4 1.4 0 0 1 2 0l1.2 1.2a1.4 1.4 0 0 1 0 2L7.2 16 3 17zm2.3-3.6l-.5 2.3 2.3-.5' },
-  { id: 'brush', name: 'pinceau', key: 'P', icon: 'M16.8 2.4a1.3 1.3 0 0 1 1.8 1.8l-7.4 8.6-3-3zM7.2 10.6l3.2 3.2c-.4 2.6-2.6 4.3-5.6 4.2-1 0-2-.3-2.8-.8 1.4-.6 1.8-1.6 1.9-2.8.2-2.2 1.6-3.7 3.3-3.8z' },
+const tool = (fr: string, en: string) => ({ get name() { return L(fr, en); } });
+const TOOLS: { id: Tool; readonly name: string; key: string; icon: string }[] = [
+  { id: 'arrow', ...tool('flèche', 'arrow'), key: 'V', icon: 'M4 2l12 8-5.5 1.2L14 17l-2.2 1-2.6-5.6L5 16z' },
+  { id: 'pencil', ...tool('crayon', 'pencil'), key: 'B', icon: 'M3 17l1-4.2L13.6 3.2a1.4 1.4 0 0 1 2 0l1.2 1.2a1.4 1.4 0 0 1 0 2L7.2 16 3 17zm2.3-3.6l-.5 2.3 2.3-.5' },
+  { id: 'brush', ...tool('pinceau', 'brush'), key: 'P', icon: 'M16.8 2.4a1.3 1.3 0 0 1 1.8 1.8l-7.4 8.6-3-3zM7.2 10.6l3.2 3.2c-.4 2.6-2.6 4.3-5.6 4.2-1 0-2-.3-2.8-.8 1.4-.6 1.8-1.6 1.9-2.8.2-2.2 1.6-3.7 3.3-3.8z' },
 ];
 
 export function readNotes(project: proj.Project, pat: number, track: number): RollNote[] {
@@ -102,7 +107,7 @@ export function writeNotes(p: proj.Project, pat: number, track: number, next: Ro
   const by = Array.from({ length: proj.STEPS }, () => [] as RollNote[]);
   for (const n of next) by[n.s]!.push(n);
   by.forEach((list, s) => {
-    if (list.length > max) throw new Error(`cette piste prend au plus ${max} note${max > 1 ? 's' : ''} par pas`);
+    if (list.length > max) throw new Error(L(`cette piste prend au plus ${max} note${max > 1 ? 's' : ''} par pas`, `this track takes at most ${max} note${max > 1 ? 's' : ''} per step`));
   });
   by.forEach((list, s) => {
     const want = list.map((n) => [n.note, n.velocity, n.duration, n.micro].join()).sort().join('|');
@@ -278,7 +283,7 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
       return;
     }
     if (cur.some((n) => n.s === s && n.note === note)) return;
-    if (cur.filter((n) => n.s === s).length >= max) { setMsg(`cette piste prend au plus ${max} note${max > 1 ? 's' : ''} par pas`); return; }
+    if (cur.filter((n) => n.s === s).length >= max) { setMsg(L(`cette piste prend au plus ${max} note${max > 1 ? 's' : ''} par pas`, `this track takes at most ${max} note${max > 1 ? 's' : ''} per step`)); return; }
     orig.current = [...cur, { s, note, velocity: last.current.velocity, duration: U, micro: 0 }];
     setPreview(orig.current);
     if (note !== heard.current) { heard.current = note; onAudition?.(note); }
@@ -433,13 +438,13 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
     const a = n.s + n.micro / 24;
     return playPos >= a && playPos < a + len(n.duration) / U;
   }).map(keyOf)) : new Set<string>();
-  const rowLabel = (n: number) => (drum ? `${n - 52}` : n % 12 === (scale >= 0 ? root : 0) ? noteName(n) : folded ? NOTE[n % 12] : '');
+  const rowLabel = (n: number) => (drum ? `${n - 52}` : n % 12 === (scale >= 0 ? root : 0) ? noteName(n) : folded ? noteLetter(n % 12) : '');
   const selNotes = notes.filter((n) => sel.has(keyOf(n)));
 
   return (
     <div className="roll">
       <div className="row roll-scale">
-        <span className="seg roll-tools-seg" role="radiogroup" aria-label="Outil">
+        <span className="seg roll-tools-seg" role="radiogroup" aria-label={L('Outil', 'Tool')}>
           {TOOLS.map((t) => (
             <button key={t.id} type="button" role="radio" aria-checked={tool === t.id} className={tool === t.id ? 'on' : ''}
               title={`${t.name} (${t.key})`} aria-label={t.name} disabled={!editable} onClick={() => setTool(t.id)}>
@@ -447,32 +452,32 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
             </button>
           ))}
         </span>
-        <span className="label">pas</span>
-        <select aria-label="Nombre de pas" value={count} disabled={!editable} onChange={(e) => setTrackOpt({ step_count: Number(e.target.value) })}>
+ <span className="label">{L('pas', 'steps')}</span>
+        <select aria-label={L('Nombre de pas', 'Step count')} value={count} disabled={!editable} onChange={(e) => setTrackOpt({ step_count: Number(e.target.value) })}>
           {Array.from({ length: proj.STEPS }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
         </select>
-        <span className="label">longueur</span>
-        <select aria-label="Longueur de pas" value={stepLength} disabled={!editable} onChange={(e) => setTrackOpt({ step_length: Number(e.target.value) })}
-          title="Chaque pas dure ce multiple d’une double-croche (manuel de l’OP-Z : piste + Maj + touche 1…0)">
+        <span className="label">{L('longueur', 'length')}</span>
+        <select aria-label={L('Longueur de pas', 'Step length')} value={stepLength} disabled={!editable} onChange={(e) => setTrackOpt({ step_length: Number(e.target.value) })}
+          title={L('Chaque pas dure ce multiple d’une double-croche (manuel de l’OP-Z : piste + Maj + touche 1…0)', 'Each step lasts this multiple of a sixteenth note (OP-Z manual: track + Shift + key 1…0)')}>
           {STEP_LENGTHS.map((v) => <option key={v} value={v}>{stepLengthLabel(v)}</option>)}
         </select>
         {!drum && (<>
-          <span className="label">gamme</span>
-          <select aria-label="Tonique" value={root} onChange={(e) => setRoot(Number(e.target.value))} disabled={scale < 0}>
-            {NOTE.map((n, i) => <option key={n} value={i}>{n}</option>)}
+          <span className="label">{L('gamme', 'scale')}</span>
+          <select aria-label={L('Tonique', 'Root')} value={root} onChange={(e) => setRoot(Number(e.target.value))} disabled={scale < 0}>
+            {NOTE_FR.map((_, i) => <option key={i} value={i}>{noteLetter(i)}</option>)}
           </select>
-          <select aria-label="Gamme" value={scale} onChange={(e) => setScale(Number(e.target.value))}>
-            <option value={-1}>aucune</option>
-            {SCALES.map((sc, i) => <option key={sc.name} value={i}>{sc.name}</option>)}
+          <select aria-label={L('Gamme', 'Scale')} value={scale} onChange={(e) => setScale(Number(e.target.value))}>
+            <option value={-1}>{L('aucune', 'none')}</option>
+            {SCALES.map((sc, i) => <option key={i} value={i}>{sc.name}</option>)}
           </select>
           <button type="button" className="btn small" onClick={() => {
             const all: number[] = [];
             for (let t = 4; t < 8; t++) for (const n of readNotes(project, pat, t)) all.push(n.note);
             const g = guessScale(all.length ? all : base.map((n) => n.note));
-            if (g) { setRoot(g.root); setScale(g.scale); } else setMsg('pas de notes pour deviner la gamme');
-          }}>deviner</button>
-          <label className="check"><input type="checkbox" checked={fold} disabled={scale < 0} onChange={(e) => setFold(e.target.checked)} /> replier</label>
-          {scale >= 0 && base.some((n) => !inScale(n.note, root, scale)) && <span className="label">{base.filter((n) => !inScale(n.note, root, scale)).length} note(s) hors gamme</span>}
+            if (g) { setRoot(g.root); setScale(g.scale); } else setMsg(L('pas de notes pour deviner la gamme', 'no notes to guess the scale from'));
+          }}>{L('deviner', 'guess')}</button>
+          <label className="check"><input type="checkbox" checked={fold} disabled={scale < 0} onChange={(e) => setFold(e.target.checked)} /> {L('replier', 'fold')}</label>
+          {scale >= 0 && base.some((n) => !inScale(n.note, root, scale)) && <span className="label">{base.filter((n) => !inScale(n.note, root, scale)).length} {L('note(s) hors gamme', 'note(s) out of scale')}</span>}
         </>)}
       </div>
       <div className="roll-ruler" style={{ ['--sbw' as string]: `${sbw}px` }}>
@@ -530,7 +535,7 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
                 className={`roll-note ${sel.has(k) ? 'sel' : ''} ${playing.has(k) ? 'now' : ''} ${n.duration <= 0 ? 'open' : ''}`}
                 style={{ left: left(n), top: rowOf(n.note) * rowH, width: Math.max(5, (len(n.duration) / U) * colW - 1), height: rowH - 1,
                   opacity: 0.35 + (0.65 * n.velocity) / 127 }}
-                title={`${drum ? `touche ${n.note - 52}` : noteName(n.note)} · pas ${n.s + 1}${n.micro ? ` ${n.micro > 0 ? '+' : ''}${n.micro} tics` : ''} · vélocité ${n.velocity} · ${n.duration > 0 ? `${(n.duration / U).toFixed(2).replace(/\.?0+$/, '')} pas` : 'ouverte'}`} />
+                title={`${drum ? `${L('touche', 'key')} ${n.note - 52}` : noteName(n.note)} · ${L('pas', 'step')} ${n.s + 1}${n.micro ? ` ${n.micro > 0 ? '+' : ''}${n.micro} ${L('tics', 'ticks')}` : ''} · ${L('vélocité', 'velocity')} ${n.velocity} · ${n.duration > 0 ? `${(n.duration / U).toFixed(2).replace(/\.?0+$/, '')} ${L('pas', 'steps')}` : L('ouverte', 'open')}`} />
             );
           })}
           {lasso && <div className="roll-lasso" style={{ left: lasso.x0, top: lasso.y0, width: lasso.x1 - lasso.x0, height: lasso.y1 - lasso.y0 }} />}
@@ -538,9 +543,9 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
         </div>
       </div>
       <div className="roll-vel-row">
-        <span className="label roll-vel-label">vélocité</span>
+        <span className="label roll-vel-label">{L('vélocité', 'velocity')}</span>
         <div className={`roll-vel ${editable ? 'edit' : ''}`} style={{ ['--sbw' as string]: `${sbw}px` }} onPointerDown={velDown} onPointerMove={(e) => drag.current?.kind === 'vel' && velSet(e)}
-          onPointerUp={velUp} aria-label="Vélocité des notes">
+          onPointerUp={velUp} aria-label={L('Vélocité des notes', 'Note velocity')}>
           {notes.map((n) => (
             <span key={keyOf(n)} className={`roll-bar ${sel.has(keyOf(n)) ? 'sel' : ''}`}
               style={{ left: left(n) + 2, height: `${(n.velocity / 127) * 100}%` }} />
@@ -549,12 +554,12 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
       </div>
       <p className="label roll-help" aria-live="polite">
         {msg ? <strong>{msg}</strong>
-          : selNotes.length === 1 ? `${drum ? `touche ${selNotes[0]!.note - 52}` : noteName(selNotes[0]!.note)} · pas ${selNotes[0]!.s + 1} · vélocité ${selNotes[0]!.velocity}`
-            : selNotes.length > 1 ? `${selNotes.length} notes sélectionnées`
-              : editable ? (tool === 'arrow' ? 'flèche : glisser dans le vide : lasso · glisser une note : déplacer (⌥ copier, ⌘ sans grille) · bord : durée · double-clic : ajouter ou effacer · ⌘D dupliquer · ⌫ effacer · ↑↓ transposer'
-                : tool === 'pencil' ? 'crayon : clic : une note · clic sur une note : l’effacer · glisser : dessiner (ou effacer) sur la même hauteur'
-                  : 'pinceau : glisser : dessiner en suivant la hauteur · partir d’une note : effacer') + ' · B : crayon ↔ flèche · V flèche · P pinceau'
-                : 'lecture seule'}
+          : selNotes.length === 1 ? `${drum ? `${L('touche', 'key')} ${selNotes[0]!.note - 52}` : noteName(selNotes[0]!.note)} · ${L('pas', 'step')} ${selNotes[0]!.s + 1} · ${L('vélocité', 'velocity')} ${selNotes[0]!.velocity}`
+            : selNotes.length > 1 ? L(`${selNotes.length} notes sélectionnées`, `${selNotes.length} notes selected`)
+              : editable ? (tool === 'arrow' ? L('flèche : glisser dans le vide : lasso · glisser une note : déplacer (⌥ copier, ⌘ sans grille) · bord : durée · double-clic : ajouter ou effacer · ⌘D dupliquer · ⌫ effacer · ↑↓ transposer', 'arrow: drag in empty space: lasso · drag a note: move (⌥ copy, ⌘ off the grid) · edge: length · double-click: add or erase · ⌘D duplicate · ⌫ erase · ↑↓ transpose')
+                : tool === 'pencil' ? L('crayon : clic : une note · clic sur une note : l’effacer · glisser : dessiner (ou effacer) sur la même hauteur', 'pencil: click: a note · click a note: erase it · drag: draw (or erase) on the same pitch')
+                  : L('pinceau : glisser : dessiner en suivant la hauteur · partir d’une note : effacer', 'brush: drag: draw following the pitch · start on a note: erase')) + L(' · B : crayon ↔ flèche · V flèche · P pinceau', ' · B: pencil ↔ arrow · V arrow · P brush')
+                : L('lecture seule', 'read only')}
       </p>
     </div>
   );

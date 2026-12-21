@@ -1,3 +1,4 @@
+import { L, locale } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type Entry, type Filter, type Format, type Row, buildTree, entryKey, fileId, folderId, formatDuration, formatOf,
@@ -23,9 +24,9 @@ const ROW = 30;
 const COLLECTIONS = 5;
 const FORMATS: Format[] = ['wav', 'aif', 'mp3', 'flac', 'autre'];
 const AUTO_PREVIEW_MAX = 80 * 1024 * 1024;
-const DEFAULT_NAMES = ['favoris', 'collection 2', 'collection 3', 'collection 4', 'collection 5'];
+const defaultNames = () => [L('favoris', 'favorites'), 'collection 2', 'collection 3', 'collection 4', 'collection 5'];
 
-const size = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} Ko` : `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} Mo`;
+const size = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} Ko` : `${(n / 1024 / 1024).toFixed(1).replace('.', L(',', '.'))} Mo`;
 const folderOf = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
 
 // -- préécoute -----------------------------------------------------------------------------------------------------
@@ -61,7 +62,7 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
   const [entries, setEntries] = useState<Map<string, Entry[]>>(new Map());
   const [durations, setDurations] = useState<Map<string, number>>(new Map());
   const [tags, setTags] = useState<Map<string, number[]>>(new Map());
-  const [names, setNames] = useState<string[]>(DEFAULT_NAMES);
+  const [names, setNames] = useState<string[]>(defaultNames());
   const [open, setOpen] = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem('samplez-open') ?? '[]') as string[]); } catch { return new Set(); }
   });
@@ -99,7 +100,7 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
       setEntries(ents);
       setDurations(await loadDurations());
       setTags(await loadTags());
-      setNames((await loadSetting<string[]>('collections')) ?? DEFAULT_NAMES);
+      setNames((await loadSetting<string[]>('collections')) ?? defaultNames());
       setAutoPreview((await loadSetting<boolean>('autoPreview')) ?? true);
       // Relire en arrière-plan les dossiers déjà autorisés, pour voir les nouveaux sons.
       for (const p of ps) if (acc[p.id]) void rescan(p, true);
@@ -130,7 +131,7 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
       setEntries((m) => new Map(m).set(p.id, found));
       setPlaces((ps) => ps.map((x) => (x.id === p.id ? updated : x)));
     } catch (e) {
-      if (!quiet) setNote(`« ${p.name} » n’a pas pu être lu : ${(e as Error).message}`);
+      if (!quiet) setNote(L(`« ${p.name} » n’a pas pu être lu : ${(e as Error).message}`, `“${p.name}” couldn’t be read: ${(e as Error).message}`));
     } finally {
       setScanning((s) => { const { [p.id]: _, ...rest } = s; return rest; });
     }
@@ -144,7 +145,7 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
       handle = await window.showDirectoryPicker({ id: 'samplez-library', mode: 'read' });
     } catch { return; }
     for (const p of places) {
-      if (await p.handle.isSameEntry(handle)) { setNote(`« ${handle.name} » est déjà dans la bibliothèque.`); return; }
+      if (await p.handle.isSameEntry(handle)) { setNote(L(`« ${handle.name} » est déjà dans la bibliothèque.`, `“${handle.name}” is already in the library.`)); return; }
     }
     const place: Place = { id: crypto.randomUUID(), name: handle.name, handle, added: new Date().toISOString(), scanned: null, count: 0 };
     await savePlace(place);
@@ -235,7 +236,7 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
     for (const e of list) {
       const p = placeById.get(e.place);
       if (!p) continue;
-      if (!access[p.id] && !(await allow(p))) throw new Error(`accès à « ${p.name} » refusé`);
+      if (!access[p.id] && !(await allow(p))) throw new Error(L(`accès à « ${p.name} » refusé`, `access to “${p.name}” denied`));
       out.push(await fileOf(p, e.path));
     }
     return out;
@@ -276,7 +277,7 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
       }
     } catch (err) {
       if (token !== previewToken.current) return;
-      setPreview({ key, peaks: null, duration: null, error: /decode/i.test((err as Error).message) || (err as Error).name === 'EncodingError' ? 'format illisible' : (err as Error).message, started: null });
+      setPreview({ key, peaks: null, duration: null, error: /decode/i.test((err as Error).message) || (err as Error).name === 'EncodingError' ? L('format illisible', 'unreadable format') : (err as Error).message, started: null });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [durations, placeById, access]);
@@ -443,12 +444,12 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
   const setF = (f: Partial<Filter>) => { setFilter((x) => ({ ...x, ...f })); setScrollTop(0); if (list.current) list.current.scrollTop = 0; };
 
   return (
-    <section className={`library ${mode}`} aria-label="Bibliothèque">
+    <section className={`library ${mode}`} aria-label={L('Bibliothèque', 'Library')}>
       <aside className="lib-sources">
         <div className="lib-group">
-          <div className="row"><h3>dossiers</h3>
-            <button type="button" className="btn small" disabled={!canPick} onClick={addFolder}>+ ajouter</button></div>
-          {!canPick && <p className="label">Ouvre sample/z dans Chrome pour lire tes dossiers.</p>}
+          <div className="row"><h3>{L('dossiers', 'folders')}</h3>
+            <button type="button" className="btn small" disabled={!canPick} onClick={addFolder}>+ {L('ajouter', 'add')}</button></div>
+          {!canPick && <p className="label">{L('Ouvre chumz dans Chrome pour lire tes dossiers.', 'Open chumz in Chrome to read your folders.')}</p>}
           <ul className="lib-places">
             {places.map((p) => (
               <li key={p.id}>
@@ -460,20 +461,20 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
                 <span className="label">
                   {p.id in scanning ? `lecture… ${scanning[p.id]}` : `${p.count.toLocaleString('fr-CA')}`}
                 </span>
-                {!access[p.id] && <button type="button" className="btn small" onClick={() => void allow(p)}>autoriser</button>}
-                {access[p.id] && !(p.id in scanning) && <button type="button" className="icon" title="Relire le dossier" aria-label={`Relire ${p.name}`} onClick={() => void rescan(p)}>↻</button>}
+                {!access[p.id] && <button type="button" className="btn small" onClick={() => void allow(p)}>{L('autoriser', 'allow')}</button>}
+                {access[p.id] && !(p.id in scanning) && <button type="button" className="icon" title={L('Relire le dossier', 'Read the folder again')} aria-label={`${L('Relire', 'Reload')} ${p.name}`} onClick={() => void rescan(p)}>↻</button>}
                 {confirmRemove === p.id ? (
                   <span className="confirm-mini">
-                    retirer ? (rien n’est effacé du disque)
-                    <button type="button" className="btn small" onClick={() => void forget(p)}>oui</button>
-                    <button type="button" className="btn small" onClick={() => setConfirmRemove(null)}>non</button>
+                    {L('retirer ? (rien n’est effacé du disque)', 'remove? (nothing is erased from the disk)')}
+                    <button type="button" className="btn small" onClick={() => void forget(p)}>{L('oui', 'yes')}</button>
+                    <button type="button" className="btn small" onClick={() => setConfirmRemove(null)}>{L('non', 'no')}</button>
                   </span>
-                ) : <button type="button" className="icon" title="Retirer de la bibliothèque" aria-label={`Retirer ${p.name}`} onClick={() => setConfirmRemove(p.id)}>×</button>}
+                ) : <button type="button" className="icon" title={L('Retirer de la bibliothèque', 'Remove from the library')} aria-label={`${L('Retirer', 'Remove')} ${p.name}`} onClick={() => setConfirmRemove(p.id)}>×</button>}
               </li>
             ))}
           </ul>
           {places.length === 0 && canPick && (
-            <p className="label">Ajoute ton dossier de samples. sample/z le lit sans jamais rien y modifier.</p>
+            <p className="label">{L('Ajoute ton dossier de samples. chumz le lit sans jamais rien y modifier.', 'Add your samples folder. chumz reads it and never changes anything in it.')}</p>
           )}
         </div>
         <div className="lib-group">
@@ -484,20 +485,20 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
                 <button type="button" className={`link ${filter.collection === i + 1 ? 'on' : ''}`}
                   aria-pressed={filter.collection === i + 1}
                   onClick={() => setF({ collection: filter.collection === i + 1 ? null : i + 1 })}
-                  onDoubleClick={() => rename(i + 1)} title="Double-clic : renommer">
+                  onDoubleClick={() => rename(i + 1)} title={L('Double-clic : renommer', 'Double-click: rename')}>
                   <span className="tag">{i + 1}</span>{n}
                 </button>
                 <span className="label">{counts[i + 1] || ''}</span>
               </li>
             ))}
           </ul>
-          <p className="label">Touches 1 à 5 : ranger le son sélectionné.</p>
+          <p className="label">{L('Touches 1 à 5 : ranger le son sélectionné.', 'Keys 1 to 5: file the selected sound.')}</p>
         </div>
       </aside>
 
       <div className="lib-main">
         <div className="lib-search">
-          <input ref={searchBox} type="search" placeholder={`chercher dans ${total.toLocaleString('fr-CA')} son${total > 1 ? 's' : ''}`} aria-label="Chercher"
+          <input ref={searchBox} type="search" placeholder={L(`chercher dans ${total.toLocaleString(locale())} son${total > 1 ? 's' : ''}`, `search ${total.toLocaleString(locale())} sound${total > 1 ? 's' : ''}`)} aria-label={L('Chercher', 'Search')}
             value={filter.query}
             onChange={(e) => setF({ query: e.target.value })}
             onKeyDown={(e) => {
@@ -507,11 +508,11 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
           <div className="chips" role="group" aria-label="Formats">
             {FORMATS.map((f) => (
               <button key={f} type="button" className="chip" aria-pressed={filter.formats.has(f)}
-                onClick={() => { const s = new Set(filter.formats); if (s.has(f)) s.delete(f); else s.add(f); setF({ formats: s }); }}>{f}</button>
+                onClick={() => { const s = new Set(filter.formats); if (s.has(f)) s.delete(f); else s.add(f); setF({ formats: s }); }}>{f === 'autre' ? L('autre', 'other') : f}</button>
             ))}
           </div>
-          <div className="chips" role="group" aria-label="Durée">
-            {([[null, 'toutes durées'], [12, '≤ 12 s · kit'], [6, '≤ 6 s · synth']] as const).map(([v, l]) => (
+          <div className="chips" role="group" aria-label={L('Durée', 'Length')}>
+            {([[null, L('toutes durées', 'any length')], [12, '≤ 12 s · kit'], [6, '≤ 6 s · synth']] as const).map(([v, l]) => (
               <button key={l} type="button" className="chip" aria-pressed={filter.maxSeconds === v} onClick={() => setF({ maxSeconds: v })}>{l}</button>
             ))}
           </div>
@@ -519,16 +520,16 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
 
         <div className="row lib-status">
           <span className="label" aria-live="polite">
-            {results ? `${results.total.toLocaleString('fr-CA')} résultat${results.total > 1 ? 's' : ''}${results.total > results.items.length ? ` (les ${results.items.length} premiers)` : ''}`
-              : scanLabel.length ? `lecture des dossiers… ${scanLabel.reduce((a, b) => a + b, 0).toLocaleString('fr-CA')} sons` : nPicked > 1 ? `${nPicked} sons sélectionnés` : ''}
+            {results ? L(`${results.total.toLocaleString(locale())} résultat${results.total > 1 ? 's' : ''}${results.total > results.items.length ? ` (les ${results.items.length} premiers)` : ''}`, `${results.total.toLocaleString(locale())} result${results.total > 1 ? 's' : ''}${results.total > results.items.length ? ` (the first ${results.items.length})` : ''}`)
+              : scanLabel.length ? L(`lecture des dossiers… ${scanLabel.reduce((a, b) => a + b, 0).toLocaleString(locale())} sons`, `reading the folders… ${scanLabel.reduce((a, b) => a + b, 0).toLocaleString(locale())} sounds`) : nPicked > 1 ? L(`${nPicked} sons sélectionnés`, `${nPicked} sounds selected`) : ''}
           </span>
           <label className="check">
             <input type="checkbox" checked={autoPreview} onChange={(e) => { setAutoPreview(e.target.checked); void saveSetting('autoPreview', e.target.checked); if (!e.target.checked) stop(); }} />
-            préécoute auto
+            {L('préécoute auto', 'auto preview')}
           </label>
         </div>
 
-        <div ref={list} className="lib-list" role="tree" aria-label="Sons" aria-multiselectable="true" tabIndex={0}
+        <div ref={list} className="lib-list" role="tree" aria-label={L('Sons', 'Sounds')} aria-multiselectable="true" tabIndex={0}
           aria-activedescendant={sel ? `lib-${index.get(sel)}` : undefined}
           onKeyDown={onKey} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
           <div style={{ height: rows.length * ROW, position: 'relative' }}>
@@ -588,8 +589,8 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
               </div>
               <div className="row lib-actions">
                 {playing && preview?.key === selKey
-                  ? <button type="button" className="btn small" onClick={stop}>■ arrêter</button>
-                  : <button type="button" className="btn small" onClick={() => void play(selEntry)}>▶ écouter</button>}
+                  ? <button type="button" className="btn small" onClick={stop}>■ {L('arrêter', 'stop')}</button>
+                  : <button type="button" className="btn small" onClick={() => void play(selEntry)}>▶ {L('écouter', 'play')}</button>}
                 <span className="chips" role="group" aria-label="Collections">
                   {names.map((n, i) => (
                     <button key={i} type="button" className="chip tagchip" title={n} aria-label={n} aria-pressed={selTags.includes(i + 1)} onClick={() => toggleTag(i + 1)}>{i + 1}</button>
@@ -598,12 +599,12 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
                 <button type="button" className="btn small primary" onClick={async () => {
                   try { onAddToKit(await readFiles(pickedEntries())); } catch (err) { setNote((err as Error).message); }
                 }}>{nPicked > 1 ? `${nPicked} → kit` : '→ kit'}</button>
-                <button type="button" className="btn small primary" title="Ouvrir ce son dans l’onglet synth" onClick={async () => {
+                <button type="button" className="btn small primary" title={L('Ouvrir ce son dans l’onglet synth', 'Open this sound in the synth tab')} onClick={async () => {
                   try { const [f] = await readFiles([selEntry]); if (f) onToSynth(f); } catch (err) { setNote((err as Error).message); }
                 }}>→ synth</button>
               </div>
             </div>
-          ) : <p className="label">Choisis un son : flèches pour naviguer, espace pour écouter, glisse-le sur une touche du kit ou un slot.</p>}
+          ) : <p className="label">{L('Choisis un son : flèches pour naviguer, espace pour écouter, glisse-le sur une touche du kit ou un slot.', 'Pick a sound: arrows to move, space to play, drag it onto a kit key or a slot.')}</p>}
           {note && <p className="msg error">{note}</p>}
         </div>
       </div>

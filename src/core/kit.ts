@@ -6,6 +6,7 @@ import {
   DRUM_MAX_FRAMES, DRUM_SLICES, MARKER_PER_FRAME, SAMPLE_RATE, SYNTH_MAX_FRAMES,
   type DrumMeta, type SynthMeta, defaultDrumMeta, defaultSynthMeta, frameToMarker, isDrum,
 } from './op1meta';
+import { L } from '../i18n';
 
 export interface BuiltSample {
   samples: Int16Array;
@@ -62,23 +63,23 @@ export function checkForOpz(f: AifFile, track: 'drum' | 'synth'): Problem[] {
 
   if (f.channels !== 1) err(`${f.channels} canaux : l'OP-Z attend du mono`);
   if (f.sampleRate !== SAMPLE_RATE) err(`${f.sampleRate} Hz : 44 100 Hz attendus`);
-  if (!f.meta) { err('Pas de métadonnées op-1 (chunk APPL)'); return p; }
+  if (!f.meta) { err(L('Pas de métadonnées op-1 (chunk APPL)', 'No op-1 metadata (APPL chunk)')); return p; }
 
   if (track === 'drum') {
-    if (!isDrum(f.meta)) { err(`Sample de type « ${f.meta.type} » sur une piste drum`); return p; }
-    if (f.frames > DRUM_MAX_FRAMES) err(`Durée ${(f.frames / SAMPLE_RATE).toFixed(2)} s : 12 s au maximum`);
+    if (!isDrum(f.meta)) { err(L(`Sample de type « ${f.meta.type} » sur une piste drum`, `Sample of type “${f.meta.type}” on a drum track`)); return p; }
+    if (f.frames > DRUM_MAX_FRAMES) err(L(`Durée ${(f.frames / SAMPLE_RATE).toFixed(2)} s : 12 s au maximum`, `Length ${(f.frames / SAMPLE_RATE).toFixed(2)} s: 12 s at most`));
     const m = f.meta;
     if (m.start.length !== DRUM_SLICES || m.end.length !== DRUM_SLICES) err('start/end doivent avoir 24 valeurs');
     const limit = f.frames * MARKER_PER_FRAME * 1.0001 + 1;
     m.end.forEach((e, i) => {
-      if (e > limit) err(`Tranche ${i + 1} dépasse la fin de l'audio`);
-      if (e < (m.start[i] ?? 0)) warn(`Tranche ${i + 1} : fin avant le début`);
+      if (e > limit) err(L(`Tranche ${i + 1} dépasse la fin de l'audio`, `Slice ${i + 1} runs past the end of the audio`));
+      if (e < (m.start[i] ?? 0)) warn(L(`Tranche ${i + 1} : fin avant le début`, `Slice ${i + 1}: end before start`));
     });
   } else {
     if (isDrum(f.meta)) { err('Kit drum sur une piste synth'); return p; }
-    if (f.meta.type !== 'sampler') err(`Type « ${f.meta.type} » : un sample synth doit être « sampler »`);
-    if (f.frames > SYNTH_MAX_FRAMES) err(`Durée ${(f.frames / SAMPLE_RATE).toFixed(2)} s : 6 s au maximum`);
-    if (!f.meta.base_freq) warn('base_freq absent : la hauteur jouée sera arbitraire');
+    if (f.meta.type !== 'sampler') err(L(`Type « ${f.meta.type} » : un sample synth doit être « sampler »`, `Type “${f.meta.type}”: a synth sample must be “sampler”`));
+    if (f.frames > SYNTH_MAX_FRAMES) err(L(`Durée ${(f.frames / SAMPLE_RATE).toFixed(2)} s : 6 s au maximum`, `Length ${(f.frames / SAMPLE_RATE).toFixed(2)} s: 6 s at most`));
+    if (!f.meta.base_freq) warn(L('base_freq absent : la hauteur jouée sera arbitraire', 'no base_freq: the pitch played will be arbitrary'));
   }
   return p;
 }

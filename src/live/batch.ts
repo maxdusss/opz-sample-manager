@@ -12,6 +12,10 @@ import {
 import {
   type SamplePlan, TRACK_LABELS, buildSamplesPatch, packPath, planSampleInstall, verifySampleInstall,
 } from './samples';
+import { L } from '../i18n';
+
+/** Le message d'un push annulé par l'utilisateur, dans la langue choisie : l'app le reconnaît pour ne rien afficher. */
+export const CANCELLED = () => L('annulé', 'cancelled');
 
 
 export type Change =
@@ -100,24 +104,24 @@ export function planBatch(plugs: Doc, slots: Doc, changes: Change[], sent: SentP
     const before = entry && kind !== 'locked' ? { id: Number(entry.id), kind: kind as 'ours' | 'user' | 'other' } : null;
     const item: PlannedChange = { change, before, errors: [], warnings: [] };
     items.push(item);
-    if (kind === 'locked') { item.errors.push(`${TRACK_LABELS[track]} ${slot} : moteur tiers (zoon), verrouillé`); continue; }
+    if (kind === 'locked') { item.errors.push(L(`${TRACK_LABELS[track]} ${slot} : moteur tiers (zoon), verrouillé`, `${TRACK_LABELS[track]} ${slot}: third-party engine (zoon), locked`)); continue; }
 
     if (change.kind === 'assign') {
       const plug = (plugs.plugs ?? []).find((p: Doc) => Number(p.id) === change.plugId);
       const engine = String(plug?.engine ?? '');
       item.name = change.name;
-      if (!plug) { item.errors.push(`le son ${change.plugId} n’est plus installé`); continue; }
+      if (!plug) { item.errors.push(L(`le son ${change.plugId} n’est plus installé`, `sound ${change.plugId} is no longer installed`)); continue; }
       // « trusted » : le son était à cette place dans un set sauvegardé depuis l'OP-Z, la piste lui convient.
-      if (!change.trusted && !plug.samples) { item.errors.push(`le son ${change.plugId} n’a pas de fichier de son`); continue; }
+      if (!change.trusted && !plug.samples) { item.errors.push(L(`le son ${change.plugId} n’a pas de fichier de son`, `sound ${change.plugId} has no sound file`)); continue; }
       if (!change.trusted && (engine.includes('synthsampler') ? track < 4 || track > 7 : track > 3)) {
-        item.errors.push(`« ${change.name} » ne se joue pas sur ${TRACK_LABELS[track]}`);
+        item.errors.push(L(`« ${change.name} » ne se joue pas sur ${TRACK_LABELS[track]}`, `“${change.name}” doesn’t play on ${TRACK_LABELS[track]}`));
         continue;
       }
-      if (Number(entry?.id) === change.plugId) { item.warnings.push('déjà dans ce slot'); item.reuse = change.plugId; continue; }
+      if (Number(entry?.id) === change.plugId) { item.warnings.push(L('déjà dans ce slot', 'already in this slot')); item.reuse = change.plugId; continue; }
       working = assign(working, track, slot, change.plugId);
       item.reuse = change.plugId;
     } else if (change.kind === 'clear') {
-      if (!entry) { item.warnings.push('déjà vide'); continue; }
+      if (!entry) { item.warnings.push(L('déjà vide', 'already empty')); continue; }
       const next = clone(working);
       const tr = (next.tracks ?? []).find((t: Doc) => t.index === track);
       tr.packs = tr.packs.filter((p: Doc) => p.slot !== slot);
@@ -131,18 +135,18 @@ export function planBatch(plugs: Doc, slots: Doc, changes: Change[], sent: SentP
       const same = path && planned.get(path)?.crc === crc ? planned.get(path)!.id
         : existing && sent.get(path!) === crc ? Number(existing.id) : null;
       if (same !== null) {
-        if (Number(entry?.id) === same) { item.warnings.push('déjà dans ce slot'); item.reuse = same; item.name = change.name; continue; }
+        if (Number(entry?.id) === same) { item.warnings.push(L('déjà dans ce slot', 'already in this slot')); item.reuse = same; item.name = change.name; continue; }
         working = assign(working, track, slot, same);
         item.reuse = same;
         item.name = change.name;
-        item.warnings.push('même son que celui déjà sur l’OP-Z : assigné ici aussi, rien à envoyer');
+        item.warnings.push(L('même son que celui déjà sur l’OP-Z : assigné ici aussi, rien à envoyer', 'same sound as the one already on the OP-Z: assigned here too, nothing to send'));
         if (before?.kind === 'user') userLosses.add(before.id);
         if (before?.kind === 'ours' && before.id !== same) candidates.add(before.id);
         continue;
       }
       const name = uniqueName(change.name, workingPlugs, working, track, slot, taken);
       item.name = name;
-      if (name !== change.name) item.warnings.push(`renommé « ${name} » : un autre son porte déjà ce nom`);
+      if (name !== change.name) item.warnings.push(L(`renommé « ${name} » : un autre son porte déjà ce nom`, `renamed “${name}”: another sound already has this name`));
       const r = planSampleInstall(workingPlugs, working, change.data, name, track, slot, { replace: true, replaceUserSample: true });
       item.errors.push(...r.errors);
       item.warnings.push(...r.warnings);
@@ -213,8 +217,8 @@ export async function pushBatch(
   if (blocking.length) { res.errors.push(...blocking.flatMap((i) => i.errors)); return res; }
   for (const i of plan.items) if (i.errors.length) res.failed.push({ key: changeKey(i.change), error: i.errors.join(' ; ') });
   const ready = plan.items.filter((i) => !i.errors.length);
-  if (!ready.length) { res.errors.push('rien à envoyer'); return res; }
-  if (opts.confirm && !(await opts.confirm(plan))) { res.errors.push('annulé'); return res; }
+  if (!ready.length) { res.errors.push(L('rien à envoyer', 'nothing to send')); return res; }
+  if (opts.confirm && !(await opts.confirm(plan))) { res.errors.push(CANCELLED()); return res; }
 
   // 1. Les sons, un par un (étapes prouvées), sans toucher aux slots.
   const puts = ready.filter((i) => i.plan);
@@ -226,7 +230,7 @@ export async function pushBatch(
     try {
       await opz.push([[p.path, data]]);
       const probe = await opz.push([[p.path, data]]);
-      if (!probe.skipped.includes(p.path)) throw new Error('l’OP-Z ne l’a pas gardé (il l’a redemandé)');
+      if (!probe.skipped.includes(p.path)) throw new Error(L('l’OP-Z ne l’a pas gardé (il l’a redemandé)', 'the OP-Z didn’t keep it (it asked for it again)'));
       await opz.push([[PATCH, buildSamplesPatch(p)]]);
       landed.add(item);
       sent.set(p.path, packCrc(data));
@@ -244,7 +248,7 @@ export async function pushBatch(
     if (i.reuse === undefined) return false;
     let path = '';
     try { path = packPath(i.name!); } catch { /* */ }
-    if (failedPaths.has(path)) { res.failed.push({ key: changeKey(i.change), error: 'le son à réutiliser n’a pas pu être envoyé' }); return false; }
+    if (failedPaths.has(path)) { res.failed.push({ key: changeKey(i.change), error: L('le son à réutiliser n’a pas pu être envoyé', 'the sound to reuse couldn’t be sent') }); return false; }
     return true;
   });
   const keptPlan = planBatch(b.plugs, b.slots, kept.map((i) => (i.change.kind === 'put' ? { ...i.change, name: i.name! } : i.change)), sent);
@@ -258,17 +262,17 @@ export async function pushBatch(
   for (const item of keptPlan.items) {
     if (item.plan) problems.push(...verifySampleInstall(p2, s2, item.plan, b.slots).filter((x) => !/sample perso/.test(x)));
     else if (item.reuse !== undefined && !assignedTracks(s2, item.reuse).some(([t, sl]) => t === item.change.track && sl === item.change.slot)) {
-      problems.push(`${TRACK_LABELS[item.change.track]} ${item.change.slot} : le son ${item.reuse} n’y est pas`);
+      problems.push(L(`${TRACK_LABELS[item.change.track]} ${item.change.slot} : le son ${item.reuse} n’y est pas`, `${TRACK_LABELS[item.change.track]} ${item.change.slot}: sound ${item.reuse} isn’t there`));
     }
     else if (item.change.kind === 'clear' && slotEntries(s2, item.change.track).some((p: Doc) => p.slot === item.change.slot)) {
-      problems.push(`${TRACK_LABELS[item.change.track]} ${item.change.slot} est encore occupé`);
+      problems.push(L(`${TRACK_LABELS[item.change.track]} ${item.change.slot} est encore occupé`, `${TRACK_LABELS[item.change.track]} ${item.change.slot} is still taken`));
     }
   }
-  for (const p of orphanedUserSamples(b.plugs, b.slots, s2)) if (!keptPlan.userLosses.includes(p.id)) problems.push(`le sample perso ${p.id} n’est plus dans un slot`);
+  for (const p of orphanedUserSamples(b.plugs, b.slots, s2)) if (!keptPlan.userLosses.includes(p.id)) problems.push(L(`le sample perso ${p.id} n’est plus dans un slot`, `your sample ${p.id} is no longer in a slot`));
   if (problems.length) {
     await opz.restore(b.id, { yes: true });
     res.restored = true;
-    res.errors.push(...problems, 'relecture différente : la carte des slots est revenue comme avant le push');
+    res.errors.push(...problems, L('relecture différente : la carte des slots est revenue comme avant le push', 'read-back differs: the slot map went back to how it was before the push'));
     return res;
   }
 
@@ -276,7 +280,7 @@ export async function pushBatch(
   step({ phase: 'cleanup' });
   const keepIds = new Set((p2.plugs ?? []).filter((p: Doc) => opts.keep?.has(String(p.samples))).map((p: Doc) => Number(p.id)));
   for (const id of keptPlan.oursToRemove.filter((x) => !keepIds.has(x))) {
-    try { await opz.remove(id, true, { yes: true }); } catch (e) { res.errors.push(`plug ${id} non retiré : ${(e as Error).message}`); }
+    try { await opz.remove(id, true, { yes: true }); } catch (e) { res.errors.push(L(`plug ${id} non retiré : ${(e as Error).message}`, `plug ${id} not removed: ${(e as Error).message}`)); }
   }
   res.applied = kept.map((i) => changeKey(i.change));
   res.ok = res.failed.length === 0 && res.errors.length === 0;

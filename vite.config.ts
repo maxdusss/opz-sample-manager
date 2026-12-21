@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -13,4 +14,6 @@ export default defineConfig({
   server: { port: 5180, open: true, headers },
   preview: { headers },
   optimizeDeps: { exclude: ['onnxruntime-web'] },
+  // Les tests attendent les textes en français, quelle que soit la langue de la machine.
+  test: { setupFiles: ['tests/setup.ts'] },
 });

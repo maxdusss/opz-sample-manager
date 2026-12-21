@@ -7,6 +7,7 @@
 
 import { zipSync } from 'fflate';
 import { type Opz, PLUGS, SLOTS, project as proj } from '../vendor/opz-core/index.ts';
+import { L } from '../i18n';
 
 export const PROJECTS = 10;
 
@@ -51,8 +52,10 @@ export async function usbBackup(opz: Opz, onFile?: (done: number, total: number,
   });
   return makeZip(backupName('usb'), files, {
     kind: 'usb',
-    note: 'Réglages et projets lus par USB. Les samples ne sont pas inclus : le protocole ne permet pas de les relire. '
+    note: L('Réglages et projets lus par USB. Les samples ne sont pas inclus : le protocole ne permet pas de les relire. '
       + 'Pour un backup complet, utilise le backup du disque en content mode.',
+    'Settings and projects read over USB. The samples aren’t included: the protocol can’t read them back. '
+      + 'For a full backup, use the content mode disk backup.'),
   });
 }
 
@@ -79,7 +82,7 @@ export async function diskBackup(
   };
   await walk(dir, '');
   if (!files.some((f) => f.path.startsWith('samplepacks/'))) {
-    throw new Error('ce dossier ne ressemble pas au disque de l’OP-Z (pas de samplepacks/)');
+    throw new Error(L('ce dossier ne ressemble pas au disque de l’OP-Z (pas de samplepacks/)', 'this folder doesn’t look like the OP-Z’s disk (no samplepacks/)'));
   }
-  return makeZip(backupName('disque'), files, { kind: 'disque', note: 'Copie du disque en content mode : projets, réglages et samples enregistrés sur l’OP-Z. Les packs « ~nom » sont vides en content mode : leur son n’est pas copié.' });
+  return makeZip(backupName('disque'), files, { kind: 'disque', note: L('Copie du disque en content mode : projets, réglages et samples enregistrés sur l’OP-Z. Les packs « ~nom » sont vides en content mode : leur son n’est pas copié.', 'Copy of the disk in content mode: projects, settings and samples recorded on the OP-Z. The “~name” packs are empty in content mode: their sound isn’t copied.') });
 }

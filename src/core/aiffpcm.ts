@@ -1,6 +1,7 @@
 // Lecteur AIFF / AIFF-C général, pour la préécoute et l'import : Chrome ne décode pas l'AIFF lui-même.
 // Gère le PCM entier 8, 16, 24 et 32 bits (gros-boutiste ; « sowt » petit-boutiste), et le flottant fl32 / fl64.
 
+import { L } from '../i18n';
 export interface Pcm { sampleRate: number; channels: Float32Array[]; frames: number }
 
 export class AiffError extends Error {}
@@ -57,9 +58,9 @@ export function decodeAiff(input: Uint8Array): Pcm {
       ? (o) => ((input[o + 2]! << 24) | (input[o + 1]! << 16) | (input[o]! << 8)) / 2147483648
       : (o) => ((input[o]! << 24) | (input[o + 1]! << 16) | (input[o + 2]! << 8)) / 2147483648;
     else if (size === 4) read = (o) => v.getInt32(o, little) / 2147483648;
-    else throw new AiffError(`profondeur ${b} bits non gérée`);
+    else throw new AiffError(L(`profondeur ${b} bits non gérée`, `${b}-bit depth not supported`));
   } else {
-    throw new AiffError(`compression AIFF-C « ${comp.trim()} » non gérée`);
+    throw new AiffError(L(`compression AIFF-C « ${comp.trim()} » non gérée`, `AIFF-C compression “${comp.trim()}” not supported`));
   }
 
   const n = Math.min(frames, Math.floor((input.length - data) / (size * channels)));

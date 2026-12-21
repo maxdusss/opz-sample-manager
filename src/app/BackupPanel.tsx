@@ -1,3 +1,4 @@
+import { L, locale } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { type Opz, loads, sameSlots } from '../vendor/opz-core/index.ts';
 import { type BackupResult, diskBackup, usbBackup } from '../live/backup';
@@ -29,10 +30,10 @@ interface Prepared {
   slotsDiffer: boolean;
 }
 
-const size = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} Ko`
-  : `${(n / 1024 / 1024).toFixed(n > 10 * 1024 * 1024 ? 0 : 1).replace('.', ',')} Mo`;
-const when = (iso: string) => new Date(iso).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' });
-const trackLabel = (t: number) => TRACKS[t]?.label ?? `piste ${t + 1}`;
+const size = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} ${L('Ko', 'KB')}`
+  : `${(n / 1024 / 1024).toFixed(n > 10 * 1024 * 1024 ? 0 : 1).replace('.', L(',', '.'))} ${L('Mo', 'MB')}`;
+const when = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+const trackLabel = (t: number) => TRACKS[t]?.label ?? `${L('piste', 'track')} ${t + 1}`;
 const plural = (n: number, word: string) => `${word}${n > 1 ? 's' : ''}`;
 
 export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }: Props) {
@@ -55,7 +56,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
 
   const keep = async (r: BackupResult, kind: 'usb' | 'disque') => {
     download(`${r.name}.zip`, r.zip);
-    if (!(await store(r, kind))) setMessage({ kind: 'error', text: 'Backup téléchargé, mais pas gardé dans le navigateur (espace plein ?).' });
+    if (!(await store(r, kind))) setMessage({ kind: 'error', text: L('Backup téléchargé, mais pas gardé dans le navigateur (espace plein ?).', 'Backup downloaded, but not kept in the browser (storage full?).') });
     await reload();
   };
 
@@ -63,7 +64,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
     if (busy) return;
     setMessage(null);
     setBusy(label);
-    try { await body(); } catch (e) { setMessage({ kind: 'error', text: `${label} impossible : ${(e as Error).message}` }); } finally {
+    try { await body(); } catch (e) { setMessage({ kind: 'error', text: L(`${label} impossible : ${(e as Error).message}`, `${label} failed: ${(e as Error).message}`) }); } finally {
       setProgress(null);
       setBusy(null);
     }
@@ -75,7 +76,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
     if (!opz) return;
     const r = await usbBackup(opz, (d, t, path) => setProgress(`lecture ${d} / ${t} : ${path}`));
     await keep(r, 'usb');
-    setMessage({ kind: 'ok', text: `${r.name}.zip : réglages et 10 projets (${size(r.zip.length)}).` });
+    setMessage({ kind: 'ok', text: L(`${r.name}.zip : réglages et 10 projets (${size(r.zip.length)}).`, `${r.name}.zip: settings and 10 projects (${size(r.zip.length)}).`) });
   });
 
   const runDisk = async () => {
@@ -93,9 +94,12 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
       const p = b.placeholders.length;
       setMessage({
         kind: 'ok',
-        text: `${r.name}.zip : ${b.projects.size} projets, ${s} ${plural(s, 'sample')} avec leur son`
+        text: L(`${r.name}.zip : ${b.projects.size} projets, ${s} ${plural(s, 'sample')} avec leur son`
           + (p ? `, ${p} ${plural(p, 'pack')} ${plural(p, 'stocké')} sans son (vides en content mode)` : '')
           + ` (${size(r.zip.length)}).`,
+        `${r.name}.zip: ${b.projects.size} projects, ${s} ${plural(s, 'sample')} with their sound`
+          + (p ? `, ${p} stored ${plural(p, 'pack')} without sound (empty in content mode)` : '')
+          + ` (${size(r.zip.length)}).`),
       });
     });
   };
@@ -119,13 +123,13 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
     if (fileInput.current) fileInput.current.value = '';
   };
 
-  const prepare = () => guard('préparation', async () => {
+  const prepare = () => guard(L('préparation', 'preparing'), async () => {
     if (!opz || !source) return;
-    const safety = await usbBackup(opz, (d, t) => setProgress(`backup de sécurité : ${d} / ${t}`));
+    const safety = await usbBackup(opz, (d, t) => setProgress(L(`backup de sécurité : ${d} / ${t}`, `safety backup: ${d} / ${t}`)));
     const name = safety.name.replace('opz-backup-usb', 'opz-backup-usb-avant-restauration');
     const saved = await store({ ...safety, name }, 'usb');
     await reload();
-    if (!saved) throw new Error('le backup de sécurité n’a pas pu être gardé dans le navigateur, rien n’est écrit');
+    if (!saved) throw new Error(L('le backup de sécurité n’a pas pu être gardé dans le navigateur, rien n’est écrit', 'the safety backup couldn’t be kept in the browser, nothing is written'));
     const current = parseBackupZip(safety.zip);
     const changed = changedProjects(source.backup.projects, current.projects);
     const slotsDiffer = !!source.backup.slots && !!current.slots
@@ -134,7 +138,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
     setPicked(new Set(changed));
   });
 
-  const doProjects = () => guard('restauration', async () => {
+  const doProjects = () => guard(L('restauration', 'restore'), async () => {
     if (!opz || !source || !prep) return;
     setAsk(null);
     const wanted = new Map([...picked].map((n) => [n, source.backup.projects.get(n)!]));
@@ -142,7 +146,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
     await onChanged();
     if (r.ok) {
       const n = r.written.length;
-      setMessage({ kind: 'ok', text: `${plural(n, 'Projet')} ${r.written.join(', ')} ${plural(n, 'restauré')} et ${plural(n, 'vérifié')}. L’OP-Z ${n > 1 ? 'les a rechargés' : 'l’a rechargé'}.` });
+      setMessage({ kind: 'ok', text: L(`${plural(n, 'Projet')} ${r.written.join(', ')} ${plural(n, 'restauré')} et ${plural(n, 'vérifié')}. L’OP-Z ${n > 1 ? 'les a rechargés' : 'l’a rechargé'}.`, `${plural(n, 'Project')} ${r.written.join(', ')} restored and checked. The OP-Z reloaded ${n > 1 ? 'them' : 'it'}.`) });
       setPrep({ ...prep, changed: prep.changed.filter((x) => !picked.has(x)) });
       setPicked(new Set());
     } else {
@@ -150,18 +154,18 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
     }
   });
 
-  const doSlots = () => guard('restauration', async () => {
+  const doSlots = () => guard(L('restauration', 'restore'), async () => {
     if (!opz || !source?.backup.slots || !prep) return;
     setAsk(null);
     setProgress('carte des slots…');
     const r = await restoreSlotMap(opz, source.backup.slots);
     await onChanged();
     if (r.ok) {
-      setMessage({ kind: 'ok', text: 'Carte des slots restaurée et vérifiée.' });
+      setMessage({ kind: 'ok', text: L('Carte des slots restaurée et vérifiée.', 'Slot map restored and checked.') });
       setPrep({ ...prep, slotsDiffer: false });
     } else {
       const why = r.lines.filter((l) => l.startsWith('error:')).map((l) => l.replace(/^error:\s*/, '')).join(' ; ');
-      setMessage({ kind: 'error', text: `Carte des slots non restaurée, rien n’a changé${why ? ` (${why})` : ''}. Un son qu’elle cite n’est peut-être plus sur l’OP-Z.` });
+      setMessage({ kind: 'error', text: L(`Carte des slots non restaurée, rien n’a changé${why ? ` (${why})` : ''}. Un son qu’elle cite n’est peut-être plus sur l’OP-Z.`, `Slot map not restored, nothing changed${why ? ` (${why})` : ''}. A sound it names may no longer be on the OP-Z.`) });
     }
   });
 
@@ -170,7 +174,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
     try {
       problems = checkForOpz(parseAif(s.data), s.track < 4 ? 'drum' : 'synth').filter((p) => p.level === 'error').map((p) => p.message);
     } catch (e) { problems = [(e as Error).message]; }
-    if (problems.length) { setMessage({ kind: 'error', text: `« ${s.name} » ne peut pas être renvoyé : ${problems.join(' ; ')}` }); return; }
+    if (problems.length) { setMessage({ kind: 'error', text: L(`« ${s.name} » ne peut pas être renvoyé : ${problems.join(' ; ')}`, `“${s.name}” can’t be sent again: ${problems.join('; ')}`) }); return; }
     onClose();
     onResend({ data: s.data, name: s.name, notes: [`depuis le backup ${source?.label ?? ''}`.trim()] }, s.track, s.slot);
   };
@@ -182,21 +186,25 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
       <div className="sheet wide">
         <div className="row">
           <h2 id="backup-title" style={{ marginRight: 'auto' }}>backup</h2>
-          <button type="button" className="btn" onClick={onClose} disabled={busy}>fermer</button>
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>{L('fermer', 'close')}</button>
         </div>
 
         <div className="backup-options">
           <section className="option">
-            <h3>rapide, par USB</h3>
-            <p>Réglages des slots, liste des plugs et tes 10 projets, sans redémarrer l’OP-Z. <strong>Sans les samples</strong> : le protocole USB ne permet pas de les relire.</p>
-            <button type="button" className="btn primary" disabled={!opz || busy} onClick={runUsb}>faire un backup USB</button>
-            {!opz && <p className="label">Connecte l’OP-Z en mode normal (bouton connecter).</p>}
+            <h3>{L('rapide, par USB', 'quick, over USB')}</h3>
+            {L('fr', 'en') === 'en'
+              ? <p>Slot settings, the plug list and your 10 projects, without restarting the OP-Z. <strong>Without the samples</strong>: the USB protocol can’t read them back.</p>
+              : <p>Réglages des slots, liste des plugs et tes 10 projets, sans redémarrer l’OP-Z. <strong>Sans les samples</strong> : le protocole USB ne permet pas de les relire.</p>}
+            <button type="button" className="btn primary" disabled={!opz || busy} onClick={runUsb}>{L('faire un backup USB', 'back up over USB')}</button>
+            {!opz && <p className="label">{L('Connecte l’OP-Z en mode normal (bouton connecter).', 'Connect the OP-Z in normal mode (connect button).')}</p>}
           </section>
           <section className="option">
-            <h3>complet, par le disque</h3>
-            <p>Projets, réglages et <strong>les samples enregistrés sur l’OP-Z</strong>. Rallume l’OP-Z en tenant <em>track</em> (content mode), puis choisis son disque.</p>
-            <p className="label">Les packs déjà stockés (« ~nom ») sont vides sur le disque : leur son n’est pas copié. Rien n’est écrit sur le disque.</p>
-            <button type="button" className="btn primary" disabled={busy || !canPickDir} onClick={runDisk}>choisir le disque de l’OP-Z</button>
+            <h3>{L('complet, par le disque', 'full, from the disk')}</h3>
+            {L('fr', 'en') === 'en'
+              ? <p>Projects, settings and <strong>the samples recorded on the OP-Z</strong>. Turn the OP-Z back on holding <em>track</em> (content mode), then pick its disk.</p>
+              : <p>Projets, réglages et <strong>les samples enregistrés sur l’OP-Z</strong>. Rallume l’OP-Z en tenant <em>track</em> (content mode), puis choisis son disque.</p>}
+            <p className="label">{L('Les packs déjà stockés (« ~nom ») sont vides sur le disque : leur son n’est pas copié. Rien n’est écrit sur le disque.', 'Already stored packs (“~name”) are empty on the disk: their sound isn’t copied. Nothing is written to the disk.')}</p>
+            <button type="button" className="btn primary" disabled={busy || !canPickDir} onClick={runDisk}>{L('choisir le disque de l’OP-Z', 'pick the OP-Z’s disk')}</button>
           </section>
         </div>
 
@@ -205,69 +213,71 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
 
         <section aria-labelledby="restore-title" className="stack-sm">
           <div className="row">
-            <h3 id="restore-title" style={{ marginRight: 'auto' }}>restaurer</h3>
+            <h3 id="restore-title" style={{ marginRight: 'auto' }}>{L('restaurer', 'restore')}</h3>
             <input ref={fileInput} type="file" accept=".zip,application/zip" hidden onChange={(e) => void openFile(e.target.files?.[0])} />
-            <button type="button" className="btn small" disabled={busy} onClick={() => fileInput.current?.click()}>ouvrir un .zip</button>
+            <button type="button" className="btn small" disabled={busy} onClick={() => fileInput.current?.click()}>{L('ouvrir un .zip', 'open a .zip')}</button>
           </div>
-          {!b && <p className="label">Ouvre un .zip de backup, ou choisis « restaurer » dans l’historique.</p>}
+          {!b && <p className="label">{L('Ouvre un .zip de backup, ou choisis « restaurer » dans l’historique.', 'Open a backup .zip, or pick “restore” in the history.')}</p>}
           {b && (
             <div className="option">
-              <p><strong>{source!.label}</strong>{b.created ? ` · fait le ${when(b.created)}` : ''} · {b.kind === 'usb' ? 'USB' : b.kind === 'disque' ? 'disque complet' : 'contenu inconnu'}</p>
+              <p><strong>{source!.label}</strong>{b.created ? ` · ${L('fait le', 'made on')} ${when(b.created)}` : ''} · {b.kind === 'usb' ? 'USB' : b.kind === 'disque' ? L('disque complet', 'full disk') : L('contenu inconnu', 'unknown contents')}</p>
               <p className="label">
-                {b.projects.size} {plural(b.projects.size, 'projet')}
-                {b.slots ? ' · carte des slots' : ''}
-                {b.kind === 'disque' ? ` · ${b.samples.length} ${plural(b.samples.length, 'sample')} avec leur son` : ''}
+                {b.projects.size} {plural(b.projects.size, L('projet', 'project'))}
+                {b.slots ? ` · ${L('carte des slots', 'slot map')}` : ''}
+                {b.kind === 'disque' ? ` · ${b.samples.length} ${plural(b.samples.length, 'sample')} ${L('avec leur son', 'with their sound')}` : ''}
               </p>
               {b.problems.map((p) => <p key={p} className="label">⚠ {p}</p>)}
 
               {!prep && (b.projects.size > 0 || b.slots) && (
                 <>
-                  <p>On commence par un backup de sécurité de l’OP-Z, puis on compare. Rien n’est écrit à cette étape.</p>
-                  <button type="button" className="btn primary" disabled={!opz || busy} onClick={prepare}>comparer avec l’OP-Z</button>
-                  {!opz && <p className="label">Connecte l’OP-Z en mode normal.</p>}
+                  <p>{L('On commence par un backup de sécurité de l’OP-Z, puis on compare. Rien n’est écrit à cette étape.', 'First a safety backup of the OP-Z, then a comparison. Nothing is written at this step.')}</p>
+                  <button type="button" className="btn primary" disabled={!opz || busy} onClick={prepare}>{L('comparer avec l’OP-Z', 'compare with the OP-Z')}</button>
+                  {!opz && <p className="label">{L('Connecte l’OP-Z en mode normal.', 'Connect the OP-Z in normal mode.')}</p>}
                 </>
               )}
 
               {prep && (
                 <div className="stack-sm" style={{ alignSelf: 'stretch' }}>
-                  <p className="label">Backup de sécurité gardé dans l’historique : {prep.safety}</p>
-                  {b.projects.size > 0 && (prep.changed.length === 0 ? <p>Projets : identiques à ceux de l’OP-Z, rien à restaurer.</p> : (
+                  <p className="label">{L('Backup de sécurité gardé dans l’historique : ', 'Safety backup kept in the history: ')}{prep.safety}</p>
+                  {b.projects.size > 0 && (prep.changed.length === 0 ? <p>{L('Projets : identiques à ceux de l’OP-Z, rien à restaurer.', 'Projects: the same as the OP-Z’s, nothing to restore.')}</p> : (
                     <fieldset className="projects">
-                      <legend>projets différents de l’OP-Z</legend>
+                      <legend>{L('projets différents de l’OP-Z', 'projects that differ from the OP-Z')}</legend>
                       {prep.changed.map((n) => (
                         <label key={n} className="check">
                           <input type="checkbox" checked={picked.has(n)} disabled={busy}
                             onChange={(e) => setPicked((x) => { const y = new Set(x); if (e.target.checked) y.add(n); else y.delete(n); return y; })} />
-                          projet {n}
+                          {L('projet', 'project')} {n}
                         </label>
                       ))}
                       {ask !== 'projets' ? (
                         <button type="button" className="btn primary" disabled={busy || picked.size === 0} onClick={() => setAsk('projets')}>
-                          restaurer {picked.size} {plural(picked.size, 'projet')}
+                          {L('restaurer', 'restore')} {picked.size} {plural(picked.size, L('projet', 'project'))}
                         </button>
                       ) : (
                         <div className="confirm-inline">
-                          <p><strong>Avant de continuer, ouvre sur l’OP-Z un projet que tu ne restaures pas.</strong> Le projet ouvert perdrait ses changements non sauvegardés.</p>
-                          <p>{plural(picked.size, 'Projet')} {[...picked].sort((x, y) => x - y).join(', ')} : {plural(picked.size, 'remplacé')} par la version du backup. Chacun est relu ; si une relecture diffère, tout revient comme avant.</p>
+                          {L('fr', 'en') === 'en'
+                            ? <p><strong>Before going on, open a project on the OP-Z that you aren’t restoring.</strong> The open project would lose its unsaved changes.</p>
+                            : <p><strong>Avant de continuer, ouvre sur l’OP-Z un projet que tu ne restaures pas.</strong> Le projet ouvert perdrait ses changements non sauvegardés.</p>}
+                          <p>{L(`${plural(picked.size, 'Projet')} ${[...picked].sort((x, y) => x - y).join(', ')} : ${plural(picked.size, 'remplacé')} par la version du backup. Chacun est relu ; si une relecture diffère, tout revient comme avant.`, `${plural(picked.size, 'Project')} ${[...picked].sort((x, y) => x - y).join(', ')}: replaced by the backup’s version. Each is read back; if a read-back differs, everything goes back to how it was.`)}</p>
                           <div className="row">
-                            <button type="button" className="btn primary" disabled={busy} onClick={doProjects}>remplacer</button>
-                            <button type="button" className="btn" disabled={busy} onClick={() => setAsk(null)}>annuler</button>
+                            <button type="button" className="btn primary" disabled={busy} onClick={doProjects}>{L('remplacer', 'replace')}</button>
+                            <button type="button" className="btn" disabled={busy} onClick={() => setAsk(null)}>{L('annuler', 'cancel')}</button>
                           </div>
                         </div>
                       )}
                     </fieldset>
                   ))}
-                  {b.slots && (!prep.slotsDiffer ? <p>Carte des slots : identique à celle de l’OP-Z.</p> : ask !== 'slots' ? (
+                  {b.slots && (!prep.slotsDiffer ? <p>{L('Carte des slots : identique à celle de l’OP-Z.', 'Slot map: the same as the OP-Z’s.')}</p> : ask !== 'slots' ? (
                     <div className="row">
-                      <p style={{ marginRight: 'auto' }}>Carte des slots : différente de celle de l’OP-Z.</p>
-                      <button type="button" className="btn" disabled={busy} onClick={() => setAsk('slots')}>restaurer la carte des slots</button>
+                      <p style={{ marginRight: 'auto' }}>{L('Carte des slots : différente de celle de l’OP-Z.', 'Slot map: different from the OP-Z’s.')}</p>
+                      <button type="button" className="btn" disabled={busy} onClick={() => setAsk('slots')}>{L('restaurer la carte des slots', 'restore the slot map')}</button>
                     </div>
                   ) : (
                     <div className="confirm-inline">
-                      <p>Les sons reprennent leurs slots du backup. Refusé si un son qu’elle cite n’est plus sur l’OP-Z. Relu, et remis comme avant si la relecture diffère.</p>
+                      <p>{L('Les sons reprennent leurs slots du backup. Refusé si un son qu’elle cite n’est plus sur l’OP-Z. Relu, et remis comme avant si la relecture diffère.', 'The sounds go back to their slots from the backup. Refused if a sound it names is no longer on the OP-Z. Read back, and put back as before if the read-back differs.')}</p>
                       <div className="row">
-                        <button type="button" className="btn primary" disabled={busy} onClick={doSlots}>restaurer</button>
-                        <button type="button" className="btn" disabled={busy} onClick={() => setAsk(null)}>annuler</button>
+                        <button type="button" className="btn primary" disabled={busy} onClick={doSlots}>{L('restaurer', 'restore')}</button>
+                        <button type="button" className="btn" disabled={busy} onClick={() => setAsk(null)}>{L('annuler', 'cancel')}</button>
                       </div>
                     </div>
                   ))}
@@ -277,41 +287,41 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
               {b.samples.length > 0 && (
                 <div className="stack-sm" style={{ alignSelf: 'stretch' }}>
                   <h4>samples</h4>
-                  <p className="label">Ajouté aux modifications en attente, dans son slot d’origine ; envoyé au prochain « push to OP-Z ». Environ 1 minute par Mo.</p>
+                  <p className="label">{L('Ajouté aux modifications en attente, dans son slot d’origine ; envoyé au prochain « push to OP-Z ». Environ 1 minute par Mo.', 'Added to the pending changes, in its original slot; sent at the next “push to OP-Z”. About 1 minute per MB.')}</p>
                   <ul className="archives">
                     {b.samples.map((s) => (
                       <li key={s.path}>
                         <span><strong>{s.name}</strong> · {trackLabel(s.track)} {s.slot} · {size(s.data.length)}</span>
-                        <button type="button" className="btn small" disabled={!opz || busy} onClick={() => resend(s)}>renvoyer</button>
+                        <button type="button" className="btn small" disabled={!opz || busy} onClick={() => resend(s)}>{L('renvoyer', 'send again')}</button>
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
               {b.placeholders.length > 0 && (
-                <p className="label">Sans son dans ce backup (packs stockés sur l’OP-Z) : {b.placeholders.join(', ')}.</p>
+                <p className="label">{L('Sans son dans ce backup (packs stockés sur l’OP-Z) : ', 'Without sound in this backup (packs stored on the OP-Z): ')}{b.placeholders.join(', ')}.</p>
               )}
             </div>
           )}
         </section>
 
         <section aria-labelledby="hist-title" className="stack-sm">
-          <h3 id="hist-title">historique (gardé dans ce navigateur)</h3>
-          {archives.length === 0 ? <p className="label">Aucun backup pour l’instant.</p> : (
+          <h3 id="hist-title">{L('historique (gardé dans ce navigateur)', 'history (kept in this browser)')}</h3>
+          {archives.length === 0 ? <p className="label">{L('Aucun backup pour l’instant.', 'No backups yet.')}</p> : (
             <ul className="archives">
               {archives.map((a) => (
                 <li key={a.name}>
-                  <span><strong>{when(a.at)}</strong> · {a.name.includes('avant-restauration') ? 'sécurité avant restauration' : a.kind === 'usb' ? 'USB, sans samples' : 'disque complet'} · {a.files} fichiers · {size(a.bytes)}</span>
+                  <span><strong>{when(a.at)}</strong> · {a.name.includes('avant-restauration') ? L('sécurité avant restauration', 'safety, before a restore') : a.kind === 'usb' ? L('USB, sans samples', 'USB, no samples') : L('disque complet', 'full disk')} · {a.files} {L('fichiers', 'files')} · {size(a.bytes)}</span>
                   <span className="row">
-                    <button type="button" className="btn small" disabled={busy} onClick={async () => { const z = await getArchive(a.name); if (z) open(a.name, z); }}>restaurer</button>
-                    <button type="button" className="btn small" onClick={async () => { const z = await getArchive(a.name); if (z) download(`${a.name}.zip`, z); }}>télécharger</button>
-                    <button type="button" className="btn small dashed" disabled={busy} onClick={async () => { await deleteArchive(a.name); await reload(); }}>oublier</button>
+                    <button type="button" className="btn small" disabled={busy} onClick={async () => { const z = await getArchive(a.name); if (z) open(a.name, z); }}>{L('restaurer', 'restore')}</button>
+                    <button type="button" className="btn small" onClick={async () => { const z = await getArchive(a.name); if (z) download(`${a.name}.zip`, z); }}>{L('télécharger', 'download')}</button>
+                    <button type="button" className="btn small dashed" disabled={busy} onClick={async () => { await deleteArchive(a.name); await reload(); }}>{L('oublier', 'forget')}</button>
                   </span>
                 </li>
               ))}
             </ul>
           )}
-          <p className="label">Chaque backup est aussi téléchargé en .zip : garde-les ailleurs que dans le navigateur.</p>
+          <p className="label">{L('Chaque backup est aussi téléchargé en .zip : garde-les ailleurs que dans le navigateur.', 'Each backup is also downloaded as a .zip: keep them somewhere other than the browser.')}</p>
         </section>
       </div>
     </div>

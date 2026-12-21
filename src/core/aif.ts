@@ -2,6 +2,7 @@
 // Aucune dépendance : fonctionne tel quel dans le navigateur et dans Node.
 
 import { type Op1Meta, SAMPLE_RATE, serializeMetaDeviceStyle } from './op1meta';
+import { L } from '../i18n';
 
 export interface RawChunk {
   id: string;
@@ -78,7 +79,7 @@ export function parseAif(input: Uint8Array): AifFile {
       if (form === 'AIFC') {
         const c = ascii(b, i + 26, 4);
         if (c === 'sowt') compression = 'sowt';
-        else if (c !== 'NONE') throw new AifError(`Compression AIFF-C non gérée : ${c}`);
+        else if (c !== 'NONE') throw new AifError(L(`Compression AIFF-C non gérée : ${c}`, `AIFF-C compression not supported: ${c}`));
       }
     } else if (id === 'APPL' && ascii(data, 0, 4) === 'op-1') {
       metaText = new TextDecoder().decode(data.subarray(4)).replace(/[\0\s]+$/, '');
@@ -91,7 +92,7 @@ export function parseAif(input: Uint8Array): AifFile {
     i += 8 + size + (size & 1);
   }
   if (!channels || !ssnd) throw new AifError('Chunks COMM ou SSND manquants');
-  if (bits !== 16) throw new AifError(`Profondeur ${bits} bits non gérée (16 attendu)`);
+  if (bits !== 16) throw new AifError(L(`Profondeur ${bits} bits non gérée (16 attendu)`, `${bits}-bit depth not supported (16 expected)`));
 
   const n = frames * channels;
   const samples = new Int16Array(n);

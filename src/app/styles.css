@@ -614,3 +614,8 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
   background: linear-gradient(to right, #f1f1f1 calc(50% - 1px), var(--ink) calc(50% - 1px), var(--ink) calc(50% + 1px), #f1f1f1 calc(50% + 1px));
 }
 .screen-sound .plug-summary { margin: -4px 0 2px; }
+
+/* Le choix de la langue, dans l'en-tête. */
+.lang-switch { display: inline-flex; gap: 2px; margin-left: 6px; }
+.lang-switch .chip { min-width: 34px; }
+.lang-switch .chip.on, .lang-switch .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); }

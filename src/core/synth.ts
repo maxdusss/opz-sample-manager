@@ -7,6 +7,7 @@
 // L'OS ramène tout dans 0..images du fichier ; la note boucle tant qu'elle est tenue si début < fin de boucle < images.
 // base_freq : la note sur laquelle le son joue à sa vitesse d'origine.
 
+import { L } from '../i18n';
 import { SYNTH_MAX_FRAMES } from './op1meta';
 
 const UNIT = SYNTH_MAX_FRAMES; // 264 600 images = 6 s
@@ -50,11 +51,14 @@ export function readSynthKnobs(knobs: number[], frames: number): { start: number
 
 // -- notes ---------------------------------------------------------------------------------------------------------
 
-export const NOTE_NAMES = ['Do', 'Do♯', 'Ré', 'Ré♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
+const NOTES_FR = ['Do', 'Do♯', 'Ré', 'Ré♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
+const NOTES_EN = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+/** Les noms des notes dans la langue choisie. */
+export const noteNames = (): string[] => (L('fr', 'en') === 'en' ? NOTES_EN : NOTES_FR);
 export const freqOfMidi = (m: number) => 440 * 2 ** ((m - 69) / 12);
 export const midiOfFreq = (f: number) => 69 + 12 * Math.log2(f / 440);
 /** Do 4 = 60. */
-export const noteName = (m: number) => `${NOTE_NAMES[((Math.round(m) % 12) + 12) % 12]} ${Math.floor(Math.round(m) / 12) - 1}`;
+export const noteName = (m: number) => `${noteNames()[((Math.round(m) % 12) + 12) % 12]} ${Math.floor(Math.round(m) / 12) - 1}`;
 
 /** Note la plus proche et écart en cents. */
 export function nearestNote(freq: number): { midi: number; cents: number } {

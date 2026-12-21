@@ -1,5 +1,6 @@
 // Backups des réglages (plugs.json, slotConfiguration.json) gardés dans IndexedDB, pour survivre à un rechargement.
 import type { BackupStore } from '../vendor/opz-core/index.ts';
+import { L } from '../i18n';
 
 const DB = 'opz-sample-manager';
 const STORE = 'backups';
@@ -38,7 +39,7 @@ export class IdbBackupStore implements BackupStore {
 
   async load(id: string): Promise<Map<string, Uint8Array>> {
     const e = (await tx('readonly', (s) => s.get(id))) as Entry | undefined;
-    if (!e) throw new Error(`backup ${id} introuvable`);
+    if (!e) throw new Error(L(`backup ${id} introuvable`, `backup ${id} not found`));
     return new Map(Object.entries(e.files));
   }
 

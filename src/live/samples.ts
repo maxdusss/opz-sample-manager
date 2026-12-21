@@ -18,6 +18,7 @@ import {
   assign, assignedTracks, crc32, dumps, isOurSample, isUserSample, loads, orphanErrors, orphanedUserSamples,
   slotEntries, utf8,
 } from '../vendor/opz-core/index.ts';
+import { L } from '../i18n';
 
 export const DRUM_ENGINE = 'engines/sampleplayergain.engine';
 export const SYNTH_ENGINE = 'engines/synthsampler.engine';
@@ -29,9 +30,9 @@ export const packId = (path: string): number => (path ? crc32(utf8(path)) >>> 0 
 
 export function packPath(name: string): string {
   const slug = name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
-  if (!slug) throw new Error(`le nom « ${name} » n'a aucun caractère utilisable`);
+  if (!slug) throw new Error(L(`le nom « ${name} » n'a aucun caractère utilisable`, `the name “${name}” has no usable character`));
   const path = `${OUR_SAMPLE_PREFIX}${slug}.aif`;
-  if (path.length > SAMPLES_PATH_MAX) throw new Error(`${path} dépasse les ${SAMPLES_PATH_MAX} caractères d'un plug`);
+  if (path.length > SAMPLES_PATH_MAX) throw new Error(L(`${path} dépasse les ${SAMPLES_PATH_MAX} caractères d'un plug`, `${path} is longer than a plug’s ${SAMPLES_PATH_MAX} characters`));
   return path;
 }
 
@@ -72,27 +73,27 @@ export function planSampleInstall(
   try { path = packPath(name); } catch (e) { return { errors: [(e as Error).message], warnings, plan: null }; }
 
   const drumTrack = track >= 0 && track < 4;
-  if (kind === 'drum' && !drumTrack) errors.push(`un kit drum se joue sur kick, snare, perc ou sample, pas sur ${TRACK_LABELS[track]}`);
-  if (kind === 'synth' && (track < 4 || track > 7)) errors.push(`un sample synth se joue sur bass, lead, arp ou chord, pas sur ${TRACK_LABELS[track]}`);
-  if (slot < 1 || slot > 10) errors.push(`slot ${slot} : 1 à 10`);
+  if (kind === 'drum' && !drumTrack) errors.push(L(`un kit drum se joue sur kick, snare, perc ou sample, pas sur ${TRACK_LABELS[track]}`, `a drum kit plays on kick, snare, perc or sample, not on ${TRACK_LABELS[track]}`));
+  if (kind === 'synth' && (track < 4 || track > 7)) errors.push(L(`un sample synth se joue sur bass, lead, arp ou chord, pas sur ${TRACK_LABELS[track]}`, `a synth sample plays on bass, lead, arp or chord, not on ${TRACK_LABELS[track]}`));
+  if (slot < 1 || slot > 10) errors.push(L(`slot ${slot} : 1 à 10`, `slot ${slot}: 1 to 10`));
 
   const enginePath = kind === 'drum' ? DRUM_ENGINE : SYNTH_ENGINE;
   const engine = (plugs.engines ?? []).find((e: Doc) => e.path === enginePath) ?? null;
-  if (!engine) errors.push(`${enginePath} n'est pas installé sur cet OP-Z`);
+  if (!engine) errors.push(L(`${enginePath} n'est pas installé sur cet OP-Z`, `${enginePath} isn’t installed on this OP-Z`));
 
   const all: Doc[] = plugs.plugs ?? [];
   const users = all.filter((p) => p.samples === path);
   const ours = users.filter(isOurSample);
-  if (users.length > ours.length || ours.length > 1) errors.push(`${path} est déjà utilisé par d'autres plugs ; choisis un autre nom`);
+  if (users.length > ours.length || ours.length > 1) errors.push(L(`${path} est déjà utilisé par d'autres plugs ; choisis un autre nom`, `${path} is already used by other plugs; pick another name`));
   const pid = packId(path);
-  if (all.some((p) => p.samples && p.samples !== path && packId(p.samples) === pid)) errors.push(`${path} a le même id de pack qu'un autre plug ; choisis un autre nom`);
+  if (all.some((p) => p.samples && p.samples !== path && packId(p.samples) === pid)) errors.push(L(`${path} a le même id de pack qu'un autre plug ; choisis un autre nom`, `${path} has the same pack id as another plug; pick another name`));
 
   const old = ours.length === 1 ? ours[0] : null;
   let plugId: number, version: number;
   if (old) {
     plugId = old.id;
     version = Number(old.version) + 1;
-    warnings.push(`mise à jour du plug ${plugId} : si l'ancien son reste, redémarre l'OP-Z`);
+    warnings.push(L(`mise à jour du plug ${plugId} : si l'ancien son reste, redémarre l'OP-Z`, `updating plug ${plugId}: if the old sound stays, restart the OP-Z`));
   } else {
     const taken = new Set(all.map((p) => p.id));
     let free: number | null = null;
@@ -108,10 +109,10 @@ export function planSampleInstall(
   if (existing && existing.id !== plugId) {
     const owner = all.find((p) => p.id === existing.id);
     if (owner && isUserSample(owner)) {
-      if (!opts.replaceUserSample) errors.push(`${TRACK_LABELS[track]} ${slot} contient un de tes samples perso : confirmer qu'il sera supprimé`);
+      if (!opts.replaceUserSample) errors.push(L(`${TRACK_LABELS[track]} ${slot} contient un de tes samples perso : confirmer qu'il sera supprimé`, `${TRACK_LABELS[track]} ${slot} holds one of your samples: confirm it will be deleted`));
       replaced = { id: owner.id, kind: 'user' };
     } else if (owner && Number(owner.id) >= 60000 && !isOurSample(owner)) {
-      errors.push(`${TRACK_LABELS[track]} ${slot} contient un moteur tiers (zoon) : verrouillé, il se gère depuis zoon`);
+      errors.push(L(`${TRACK_LABELS[track]} ${slot} contient un moteur tiers (zoon) : verrouillé, il se gère depuis zoon`, `${TRACK_LABELS[track]} ${slot} holds a third-party engine (zoon): locked, it’s managed from zoon`));
     } else {
       if (!opts.replace) errors.push(`${TRACK_LABELS[track]} ${slot} contient le plug ${existing.id} : confirmer le remplacement`);
       replaced = { id: Number(existing.id), kind: owner && isOurSample(owner) ? 'ours' : 'other' };
@@ -147,13 +148,13 @@ export function verifySampleInstall(plugs: Doc, slots: Doc, plan: SamplePlan, be
   const problems = orphanedUserSamples(plugs, before, slots).filter((p: Doc) => p.id !== allowed)
     .map((p) => `le sample perso ${p.id} (${p.samples}) n'est plus dans un slot`);
   const p = (plugs.plugs ?? []).find((x: Doc) => x.id === plan.plug.id);
-  if (!p) problems.push(`plug ${plan.plug.id} absent de plugs.json`);
+  if (!p) problems.push(L(`plug ${plan.plug.id} absent de plugs.json`, `plug ${plan.plug.id} missing from plugs.json`));
   else if (p.samples !== plan.plug.samples || p.engine !== plan.plug.engine || p.version !== plan.plug.version) {
-    problems.push(`plug ${plan.plug.id} différent de ce qui a été envoyé`);
+    problems.push(L(`plug ${plan.plug.id} différent de ce qui a été envoyé`, `plug ${plan.plug.id} differs from what was sent`));
   }
   const got = assignedTracks(slots, plan.plug.id);
   for (const [t, s] of plan.assign) {
-    if (!got.some(([gt, gs]) => gt === t && gs === s)) problems.push(`plug ${plan.plug.id} absent de ${TRACK_LABELS[t]} ${s}`);
+    if (!got.some(([gt, gs]) => gt === t && gs === s)) problems.push(L(`plug ${plan.plug.id} absent de ${TRACK_LABELS[t]} ${s}`, `plug ${plan.plug.id} missing from ${TRACK_LABELS[t]} ${s}`));
   }
   return problems;
 }
@@ -186,9 +187,10 @@ export async function installSample(
   const { errors, warnings, plan } = planSampleInstall(b.plugs, b.slots, data, name, track, slot, opts);
   if (errors.length || !plan) return { ok: false, backupId: b.id, errors };
 
-  const summary = `${plan.update ? 'Mettre à jour' : 'Envoyer'} « ${name} » (${(data.length / 1024).toFixed(0)} Ko) `
-    + `dans ${TRACK_LABELS[track]} ${slot}, plug ${plan.plug.id}`;
-  if (opts.confirm && !(await opts.confirm(summary, warnings))) return { ok: false, backupId: b.id, errors: ['annulé'] };
+  const summary = L(`${plan.update ? 'Mettre à jour' : 'Envoyer'} « ${name} » (${(data.length / 1024).toFixed(0)} Ko) `
+    + `dans ${TRACK_LABELS[track]} ${slot}, plug ${plan.plug.id}`,
+  `${plan.update ? 'Update' : 'Send'} “${name}” (${(data.length / 1024).toFixed(0)} KB) to ${TRACK_LABELS[track]} ${slot}, plug ${plan.plug.id}`);
+  if (opts.confirm && !(await opts.confirm(summary, warnings))) return { ok: false, backupId: b.id, errors: [L('annulé', 'cancelled')] };
 
   step('pack');
   await opz.push([[plan.path, data]]);
@@ -197,7 +199,7 @@ export async function installSample(
   if (!probe.skipped.includes(plan.path)) {
     return {
       ok: false, backupId: b.id,
-      errors: ['l\'OP-Z a redemandé le fichier : il ne l\'a pas gardé. Aucun plug installé, rien n\'a changé dans les slots.'],
+      errors: [L('l’OP-Z a redemandé le fichier : il ne l’a pas gardé. Aucun plug installé, rien n’a changé dans les slots.', 'the OP-Z asked for the file again: it didn’t keep it. No plug installed, nothing changed in the slots.')],
     };
   }
   step('assign');
@@ -207,7 +209,7 @@ export async function installSample(
   const problems = verifySampleInstall(p2, s2, plan, b.slots);
   if (problems.length) {
     await opz.restore(b.id, { yes: true });
-    return { ok: false, backupId: b.id, errors: [...problems, `carte des slots restaurée depuis le backup ${b.id}`] };
+    return { ok: false, backupId: b.id, errors: [...problems, L(`carte des slots restaurée depuis le backup ${b.id}`, `slot map restored from backup ${b.id}`)] };
   }
   // Un de nos anciens packs remplacé par un autre nom : plus dans aucun slot, on le retire (l'OP-Z efface son fichier).
   if (plan.replaced?.kind === 'ours' && plan.replaced.id !== plan.plug.id && !assignedTracks(s2, plan.replaced.id).length) {
@@ -247,15 +249,15 @@ export async function clearSlot(
   if (!entry) return { ok: true, backupId: b.id, undoable: false, errors: [] };
   const plug = (b.plugs.plugs ?? []).find((p: Doc) => p.id === entry.id);
   if (plug && Number(plug.id) >= 60000 && !isOurSample(plug) && !plug.samples) {
-    return { ok: false, undoable: false, errors: ['moteur tiers (zoon) : verrouillé, il se gère depuis zoon'] };
+    return { ok: false, undoable: false, errors: [L('moteur tiers (zoon) : verrouillé, il se gère depuis zoon', 'third-party engine (zoon): locked, it’s managed from zoon')] };
   }
   const ours = !!plug && isOurSample(plug);
   const user = !!plug && isUserSample(plug);
-  const what = ours ? 'Retirer ce son envoyé par l’app : son fichier est effacé tout de suite.'
-    : user ? 'Supprimer ce sample perso : le slot se vide maintenant et l’OP-Z effacera le fichier au prochain content mode. Annulable jusque-là.'
-      : 'Vider ce slot : le son reste installé sur l’OP-Z et pourra être remis.';
+  const what = ours ? L('Retirer ce son envoyé par l’app : son fichier est effacé tout de suite.', 'Remove this sound sent by the app: its file is erased right away.')
+    : user ? L('Supprimer ce sample perso : le slot se vide maintenant et l’OP-Z effacera le fichier au prochain content mode. Annulable jusque-là.', 'Delete this sample of yours: the slot empties now and the OP-Z will erase the file at the next content mode. Can be undone until then.')
+      : L('Vider ce slot : le son reste installé sur l’OP-Z et pourra être remis.', 'Clear this slot: the sound stays installed on the OP-Z and can be put back.');
   if (opts.confirm && !(await opts.confirm(`${TRACK_LABELS[track]} ${slot} — ${what}`))) {
-    return { ok: false, backupId: b.id, undoable: false, errors: ['annulé'] };
+    return { ok: false, backupId: b.id, undoable: false, errors: [L('annulé', 'cancelled')] };
   }
 
   const after = clone(b.slots);
@@ -268,7 +270,7 @@ export async function clearSlot(
   const s2 = loads((await opz.readSettings())[1]);
   if (slotEntries(s2, track).some((p: Doc) => p.slot === slot)) {
     await opz.restore(b.id, { yes: true });
-    return { ok: false, backupId: b.id, undoable: false, errors: ['le slot est encore occupé à la relecture : carte des slots restaurée'] };
+    return { ok: false, backupId: b.id, undoable: false, errors: [L('le slot est encore occupé à la relecture : carte des slots restaurée', 'the slot is still taken at read-back: slot map restored')] };
   }
   if (ours && !assignedTracks(s2, entry.id).length) await opz.remove(entry.id, true, { yes: true });
   return { ok: true, backupId: b.id, undoable: !ours, errors: [] };

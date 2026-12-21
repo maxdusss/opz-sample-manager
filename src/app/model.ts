@@ -1,5 +1,6 @@
 // État lu en direct (plugs.json + slotConfiguration.json) → grille de slots pour l'interface.
 import { type Doc, isOurSample, slotEntries } from '../vendor/opz-core/index.ts';
+import { L } from '../i18n';
 
 export const TRACKS = [
   { index: 0, label: 'kick', group: 'drums' }, { index: 1, label: 'snare', group: 'drums' },
@@ -10,8 +11,15 @@ export const TRACKS = [
 
 export type Kind = 'empty' | 'user' | 'ours' | 'factory' | 'te' | 'custom' | 'unknown';
 
+/** Lu à chaque affichage : suit la langue choisie. */
 export const KIND_LABEL: Record<Kind, string> = {
-  empty: 'vide', user: 'perso', ours: 'envoyé ici', factory: 'usine', te: 'moteur TE', custom: 'moteur tiers', unknown: '?',
+  get empty() { return L('vide', 'empty'); },
+  get user() { return L('perso', 'yours'); },
+  get ours() { return L('envoyé ici', 'sent from here'); },
+  get factory() { return L('usine', 'factory'); },
+  get te() { return L('moteur TE', 'TE engine'); },
+  get custom() { return L('moteur tiers', 'third-party engine'); },
+  unknown: '?',
 };
 
 export interface SlotView {

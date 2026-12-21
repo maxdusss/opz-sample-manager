@@ -2,6 +2,7 @@
 // Chrome demande l'autorisation « contrôler entièrement les appareils MIDI » (SysEx) à la première connexion.
 
 import { MIDIStreamParser, type Transport } from '../vendor/opz-core/index.ts';
+import { L } from '../i18n';
 
 /** Notes, molettes et horloge de l'OP-Z, pour l'écran. */
 export type LiveMidi =
@@ -40,7 +41,7 @@ export class WebMidiTransport implements Transport {
 
   /** Ouvre le port MIDI dont le nom contient `name` (« OP-Z » par défaut). */
   static async connect(name = 'OP-Z'): Promise<WebMidiTransport> {
-    if (!('requestMIDIAccess' in navigator)) throw new Error('Web MIDI indisponible : ouvre l’outil dans Chrome ou Edge.');
+    if (!('requestMIDIAccess' in navigator)) throw new Error(L('Web MIDI indisponible : ouvre l’outil dans Chrome ou Edge.', 'Web MIDI unavailable: open the tool in Chrome or Edge.'));
     const access = await navigator.requestMIDIAccess({ sysex: true });
     const pick = <T extends MIDIPort>(ports: Iterable<T>) => [...ports].find((p) => (p.name ?? '').includes(name));
     const input = pick(access.inputs.values());
