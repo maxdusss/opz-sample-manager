@@ -9,6 +9,7 @@ import { parseAif } from '../core/aif';
 import { checkForOpz } from '../core/kit';
 import { type ArchiveInfo, deleteArchive, download, getArchive, listArchives, saveArchive } from './backups';
 import { TRACKS } from './model';
+import { type DiskPresetPlan, planCounts, planDiskPresets, presetEngines, writeDiskPresets } from '../live/presets';
 
 interface Props {
   opz: Opz | null;
@@ -47,6 +48,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
   const fileInput = useRef<HTMLInputElement>(null);
   const canPickDir = 'showDirectoryPicker' in window;
 
+  const [presetPlan, setPresetPlan] = useState<DiskPresetPlan | null>(null);
   const reload = () => listArchives().then(setArchives).catch(() => setArchives([]));
   useEffect(() => { void reload(); }, []);
 
@@ -103,6 +105,36 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
       });
     });
   };
+
+  // -- presets des moteurs : userPresets.dat --------------------------------------------------------------------------
+
+  const planPresets = async () => {
+    if (busy) return;
+    let dir: FileSystemDirectoryHandle;
+    try {
+      // @ts-expect-error : showDirectoryPicker existe dans Chrome et Edge.
+      dir = await window.showDirectoryPicker({ id: 'opz-disk', mode: 'readwrite' });
+    } catch { return; }
+    setPresetPlan(null);
+    await guard(L('presets', 'presets'), async () => {
+      const p = await planDiskPresets(dir);
+      if (!p.plan.ok) throw new Error(p.plan.lines.join(' '));
+      if (!p.plan.data) { setMessage({ kind: 'ok', text: L('Les presets sont déjà tous sur l’OP-Z : rien à changer.', 'The presets are all on the OP-Z already: nothing to change.') }); return; }
+      setPresetPlan(p);
+    });
+  };
+
+  const writePresets = () => guard(L('presets', 'presets'), async () => {
+    if (!presetPlan?.plan.data) return;
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+    if (presetPlan.before) download(`opz-userPresets-avant-${stamp}.dat`, presetPlan.before, 'application/octet-stream');
+    await writeDiskPresets(presetPlan.config, presetPlan.plan.data);
+    const c = planCounts(presetPlan.plan);
+    setPresetPlan(null);
+    setMessage({ kind: 'ok', text: L(
+      `${c.added + c.updated} presets écrits pour ${c.engines} moteurs${presetPlan.before ? ' (l’ancien fichier est téléchargé)' : ''}. Éjecte le disque et redémarre l’OP-Z : sur une piste qui a un de ces moteurs, piste + touche blanche choisit le preset.`,
+      `${c.added + c.updated} presets written for ${c.engines} engines${presetPlan.before ? ' (the old file was downloaded)' : ''}. Eject the disk and restart the OP-Z: on a track with one of these engines, track + a white key picks the preset.`) });
+  });
 
   // -- restauration ----------------------------------------------------------------------------------------------
 
@@ -206,7 +238,30 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
             <p className="label">{L('Les packs déjà stockés (« ~nom ») sont vides sur le disque : leur son n’est pas copié. Rien n’est écrit sur le disque.', 'Already stored packs (“~name”) are empty on the disk: their sound isn’t copied. Nothing is written to the disk.')}</p>
             <button type="button" className="btn primary" disabled={busy || !canPickDir} onClick={runDisk}>{L('choisir le disque de l’OP-Z', 'pick the OP-Z’s disk')}</button>
           </section>
+          <section className="option">
+            <h3>{L('presets des moteurs', 'engine presets')}</h3>
+            {L('fr', 'en') === 'en'
+              ? <p>The OP-Z forgets an engine’s presets when it restarts. This writes the presets of {presetEngines().length} opz-synths engines into its own store of user presets, so they <strong>stay</strong>. Content mode, as for the full backup.</p>
+              : <p>L’OP-Z oublie les presets d’un moteur à chaque redémarrage. Ceci écrit les presets de {presetEngines().length} moteurs d’opz-synths dans sa propre réserve de presets d’utilisateur : ils <strong>restent</strong>. En content mode, comme le backup complet.</p>}
+            <p className="label">{L('Tes presets rangés à la main sont gardés ; l’ancien fichier est téléchargé avant l’écriture.', 'Presets you stored by hand are kept; the old file is downloaded before writing.')}</p>
+            <button type="button" className="btn primary" disabled={busy || !canPickDir} onClick={planPresets}>{L('choisir le disque de l’OP-Z', 'pick the OP-Z’s disk')}</button>
+          </section>
         </div>
+
+        {presetPlan && (() => {
+          const c = planCounts(presetPlan.plan);
+          return (
+            <div className="msg" role="dialog" aria-label={L('Écrire les presets', 'Write the presets')}>
+              <p>{L(`Prêt : ${c.added} presets ajoutés, ${c.updated} mis à jour, pour ${c.engines} moteurs, dans config/userPresets.dat${presetPlan.before ? '' : ' (nouveau fichier)'}.`,
+                `Ready: ${c.added} presets added, ${c.updated} updated, for ${c.engines} engines, in config/userPresets.dat${presetPlan.before ? '' : ' (new file)'}.`)}
+                {c.kept > 0 && L(` ${c.kept} de tes presets rangés à la main restent à leur place.`, ` ${c.kept} of your hand-stored presets stay in place.`)}</p>
+              <span className="row">
+                <button type="button" className="btn primary small" disabled={busy} onClick={writePresets}>{L('écrire sur l’OP-Z', 'write to the OP-Z')}</button>
+                <button type="button" className="btn small ghost" disabled={busy} onClick={() => setPresetPlan(null)}>{L('annuler', 'cancel')}</button>
+              </span>
+            </div>
+          );
+        })()}
 
         {progress && <p className="label" aria-live="polite">{progress}</p>}
         {message && <p className={`msg ${message.kind}`} role="status">{message.text}</p>}

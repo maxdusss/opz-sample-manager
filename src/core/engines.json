@@ -23,7 +23,122 @@
    "fx"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "gb bass",
+    "default_octave": 0,
+    "values": [144, 0, 0, 90, 150, 30, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "pulse bass",
+    "default_octave": 0,
+    "values": [48, 0, 0, 80, 120, 25, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "saw bass",
+    "default_octave": 0,
+    "values": [176, 0, 0, 90, 140, 30, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "drop bass",
+    "default_octave": 0,
+    "values": [80, 170, 0, 70, 60, 25, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "square",
+    "default_octave": 0,
+    "values": [80, 90, 0, 150, 200, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "thin",
+    "default_octave": 0,
+    "values": [16, 70, 0, 150, 200, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "wave lead",
+    "default_octave": 0,
+    "values": [208, 80, 0, 150, 210, 50, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "laser",
+    "default_octave": 0,
+    "values": [48, 210, 0, 60, 0, 20, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "arp 12",
+    "default_octave": 0,
+    "values": [16, 0, 0, 70, 60, 20, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "arp 25",
+    "default_octave": 0,
+    "values": [48, 0, 0, 70, 60, 20, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "arp wave",
+    "default_octave": 0,
+    "values": [144, 0, 0, 80, 80, 25, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "arp sweep",
+    "default_octave": 0,
+    "values": [80, 150, 0, 60, 30, 20, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "chip chords",
+    "default_octave": 0,
+    "values": [80, 0, 0, 120, 140, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "soft chords",
+    "default_octave": 0,
+    "values": [144, 40, 0, 140, 180, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "organ",
+    "default_octave": 0,
+    "values": [208, 60, 0, 140, 200, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "buzz",
+    "default_octave": 0,
+    "values": [240, 0, 0, 60, 0, 20, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62878,
@@ -36,7 +151,122 @@
    "honky"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "piano bass",
+    "default_octave": 0,
+    "values": [110, 30, 0, 200, 200, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "felt bass",
+    "default_octave": 0,
+    "values": [20, 20, 0, 180, 180, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "honky bass",
+    "default_octave": 0,
+    "values": [150, 170, 0, 200, 200, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "stab bass",
+    "default_octave": 0,
+    "values": [180, 40, 0, 90, 40, 25, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "soul lead",
+    "default_octave": 0,
+    "values": [150, 60, 0, 220, 220, 70, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "bright lead",
+    "default_octave": 0,
+    "values": [230, 40, 0, 220, 220, 70, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "saloon",
+    "default_octave": 0,
+    "values": [170, 230, 0, 210, 210, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "felt lead",
+    "default_octave": 0,
+    "values": [30, 40, 0, 220, 220, 90, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "piano arp",
+    "default_octave": 0,
+    "values": [140, 50, 0, 120, 80, 40, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "felt arp",
+    "default_octave": 0,
+    "values": [30, 30, 0, 120, 90, 50, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "honky arp",
+    "default_octave": 0,
+    "values": [160, 200, 0, 110, 70, 40, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "glass arp",
+    "default_octave": 0,
+    "values": [240, 60, 0, 100, 40, 40, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "soul piano",
+    "default_octave": 0,
+    "values": [130, 70, 0, 230, 230, 80, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "gospel",
+    "default_octave": 0,
+    "values": [190, 50, 0, 240, 240, 90, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "old upright",
+    "default_octave": 0,
+    "values": [110, 190, 0, 230, 230, 80, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "house stab",
+    "default_octave": 0,
+    "values": [200, 60, 0, 100, 50, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62879,
@@ -49,7 +279,122 @@
    "fat"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "moog bass",
+    "default_octave": 0,
+    "values": [150, 160, 0, 100, 60, 30, 0, 0, 70, 70, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "funk bass",
+    "default_octave": 0,
+    "values": [200, 120, 0, 70, 20, 25, 0, 0, 50, 110, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "sub bass",
+    "default_octave": 0,
+    "values": [40, 200, 0, 140, 200, 30, 0, 0, 60, 20, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "acid moog",
+    "default_octave": 0,
+    "values": [220, 60, 0, 60, 0, 20, 0, 0, 40, 200, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "mini lead",
+    "default_octave": 0,
+    "values": [120, 190, 0, 150, 200, 60, 0, 0, 120, 80, 128, 128, 60, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "g-funk",
+    "default_octave": 0,
+    "values": [40, 0, 0, 150, 220, 70, 0, 0, 90, 40, 128, 128, 80, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "brass lead",
+    "default_octave": 0,
+    "values": [200, 220, 40, 160, 160, 60, 0, 0, 60, 60, 128, 128, 30, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "screamer",
+    "default_octave": 0,
+    "values": [100, 255, 0, 150, 200, 60, 0, 0, 150, 190, 128, 128, 50, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "pluck arp",
+    "default_octave": 0,
+    "values": [200, 100, 0, 70, 0, 30, 0, 0, 40, 120, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "glass arp",
+    "default_octave": 0,
+    "values": [140, 30, 0, 80, 20, 30, 0, 0, 90, 170, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "fat arp",
+    "default_octave": 0,
+    "values": [170, 220, 0, 90, 40, 30, 0, 0, 50, 80, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "bounce arp",
+    "default_octave": 0,
+    "values": [230, 150, 0, 50, 0, 20, 0, 0, 30, 150, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "poly mini",
+    "default_octave": 0,
+    "values": [100, 140, 20, 150, 180, 80, 0, 0, 80, 50, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "swell",
+    "default_octave": 0,
+    "values": [160, 180, 130, 170, 200, 100, 0, 0, 50, 60, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "stab",
+    "default_octave": 0,
+    "values": [200, 160, 0, 80, 30, 40, 0, 0, 60, 70, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "soft pad",
+    "default_octave": 0,
+    "values": [60, 200, 150, 180, 220, 150, 0, 0, 70, 30, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62880,
@@ -62,7 +407,66 @@
    "tone"
   ],
   "p1Bipolar": true,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 15,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "727",
+    "default_octave": 0,
+    "values": [128, 128, 0, 128, 0, 0, 0, 0, 128, 0, 128, 200, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "tight",
+    "default_octave": 0,
+    "values": [128, 128, 0, 80, 0, 0, 0, 0, 128, 0, 128, 200, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "long",
+    "default_octave": 0,
+    "values": [128, 128, 0, 190, 0, 0, 0, 0, 128, 0, 128, 200, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "bright",
+    "default_octave": 0,
+    "values": [128, 210, 0, 128, 0, 0, 0, 0, 128, 0, 128, 200, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 4,
+    "name": "dark",
+    "default_octave": 0,
+    "values": [128, 50, 0, 128, 0, 0, 0, 0, 128, 0, 128, 200, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 5,
+    "name": "dirty",
+    "default_octave": 0,
+    "values": [128, 128, 0, 128, 0, 150, 0, 0, 128, 0, 128, 200, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 6,
+    "name": "high",
+    "default_octave": 0,
+    "values": [170, 128, 0, 128, 0, 0, 0, 0, 128, 0, 128, 200, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 7,
+    "name": "low",
+    "default_octave": 0,
+    "values": [90, 128, 0, 128, 0, 0, 0, 0, 128, 0, 128, 200, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62881,
@@ -75,7 +479,122 @@
    "bite"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "m1 bass",
+    "default_octave": 0,
+    "values": [170, 110, 0, 150, 128, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "deep bass",
+    "default_octave": 0,
+    "values": [60, 90, 0, 160, 150, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "bite bass",
+    "default_octave": 0,
+    "values": [255, 40, 0, 110, 90, 30, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "long bass",
+    "default_octave": 0,
+    "values": [140, 220, 0, 200, 170, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "organ lead",
+    "default_octave": 0,
+    "values": [200, 140, 0, 150, 160, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "bite lead",
+    "default_octave": 0,
+    "values": [255, 60, 0, 110, 110, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "soft lead",
+    "default_octave": 0,
+    "values": [40, 80, 10, 160, 200, 80, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "open lead",
+    "default_octave": 0,
+    "values": [230, 255, 0, 180, 190, 70, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "organ arp",
+    "default_octave": 0,
+    "values": [200, 90, 0, 90, 60, 30, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "pluck arp",
+    "default_octave": 0,
+    "values": [255, 30, 0, 60, 20, 20, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "dark arp",
+    "default_octave": 0,
+    "values": [60, 90, 0, 90, 60, 30, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "open arp",
+    "default_octave": 0,
+    "values": [230, 220, 0, 110, 90, 40, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "house stab",
+    "default_octave": 0,
+    "values": [200, 80, 0, 90, 70, 30, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "garage",
+    "default_octave": 0,
+    "values": [170, 120, 0, 110, 110, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "held organ",
+    "default_octave": 0,
+    "values": [140, 200, 0, 160, 200, 70, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "church",
+    "default_octave": 0,
+    "values": [255, 255, 10, 180, 220, 90, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62882,
@@ -88,7 +607,122 @@
    "ensemble"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "string bass",
+    "default_octave": 0,
+    "values": [0, 100, 10, 140, 180, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "brass bass",
+    "default_octave": 0,
+    "values": [255, 60, 0, 120, 150, 50, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "octave strings",
+    "default_octave": 0,
+    "values": [40, 180, 20, 150, 190, 80, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "synth brass bass",
+    "default_octave": 0,
+    "values": [200, 20, 0, 110, 120, 40, 0, 0, 110, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "string lead",
+    "default_octave": 0,
+    "values": [0, 180, 40, 150, 210, 100, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "brass lead",
+    "default_octave": 0,
+    "values": [255, 100, 20, 140, 200, 80, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "ensemble lead",
+    "default_octave": 0,
+    "values": [60, 255, 30, 150, 220, 110, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "stab lead",
+    "default_octave": 0,
+    "values": [200, 120, 0, 90, 40, 50, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "string arp",
+    "default_octave": 0,
+    "values": [0, 160, 0, 90, 40, 60, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "brass arp",
+    "default_octave": 0,
+    "values": [255, 80, 0, 80, 20, 40, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "blend arp",
+    "default_octave": 0,
+    "values": [128, 180, 0, 90, 30, 50, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "shimmer arp",
+    "default_octave": 0,
+    "values": [30, 255, 0, 110, 60, 80, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "performer strings",
+    "default_octave": 0,
+    "values": [0, 200, 70, 150, 220, 130, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "brass section",
+    "default_octave": 0,
+    "values": [255, 120, 30, 140, 200, 90, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "strings + brass",
+    "default_octave": 0,
+    "values": [128, 200, 50, 150, 210, 120, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "dry strings",
+    "default_octave": 0,
+    "values": [0, 30, 60, 150, 220, 120, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62883,
@@ -101,7 +735,17 @@
    "drive"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 2048,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "default",
+    "default_octave": 0,
+    "values": [0, 0, 127, 127, 127, 255, 127, 127, 127, 0, 127, 128, 0, 127, 182, 232, 128, 0]
+   }
+  ]
  },
  {
   "id": 62884,
@@ -114,7 +758,17 @@
    "drive"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 2048,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "default",
+    "default_octave": 0,
+    "values": [0, 0, 127, 127, 127, 255, 127, 127, 127, 0, 127, 128, 0, 127, 182, 232, 128, 0]
+   }
+  ]
  },
  {
   "id": 62885,
@@ -127,7 +781,17 @@
    "drive"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 2048,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "default",
+    "default_octave": 0,
+    "values": [0, 0, 127, 127, 127, 255, 127, 127, 127, 0, 127, 128, 0, 127, 182, 232, 128, 0]
+   }
+  ]
  },
  {
   "id": 62886,
@@ -140,7 +804,17 @@
    "drive"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 2048,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "default",
+    "default_octave": 0,
+    "values": [0, 0, 127, 127, 127, 255, 127, 127, 127, 0, 127, 128, 0, 127, 182, 232, 128, 0]
+   }
+  ]
  },
  {
   "id": 62887,
@@ -153,7 +827,122 @@
    "fretless"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "finger bass",
+    "default_octave": 0,
+    "values": [60, 0, 0, 150, 100, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "jazz fretless",
+    "default_octave": 0,
+    "values": [70, 220, 0, 170, 140, 50, 0, 0, 128, 0, 128, 128, 50, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "punch bass",
+    "default_octave": 0,
+    "values": [200, 0, 0, 120, 80, 35, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "dub round",
+    "default_octave": 0,
+    "values": [20, 60, 0, 170, 140, 50, 0, 0, 108, 0, 128, 128, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "fretless lead",
+    "default_octave": 0,
+    "values": [90, 255, 0, 180, 160, 70, 0, 0, 128, 0, 128, 128, 60, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "bass solo",
+    "default_octave": 0,
+    "values": [150, 40, 0, 150, 120, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "soft pluck",
+    "default_octave": 0,
+    "values": [40, 0, 0, 120, 0, 80, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "funk pop",
+    "default_octave": 0,
+    "values": [240, 0, 0, 80, 30, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "pluck arp",
+    "default_octave": 0,
+    "values": [60, 0, 0, 90, 0, 40, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "koto",
+    "default_octave": 0,
+    "values": [230, 0, 0, 110, 0, 60, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "harp",
+    "default_octave": 0,
+    "values": [90, 30, 0, 150, 0, 90, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "mwah arp",
+    "default_octave": 0,
+    "values": [80, 200, 0, 100, 20, 50, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "harp chords",
+    "default_octave": 0,
+    "values": [90, 30, 0, 160, 0, 110, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "koto chords",
+    "default_octave": 0,
+    "values": [220, 0, 0, 120, 0, 80, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "mwah chords",
+    "default_octave": 0,
+    "values": [80, 220, 0, 160, 60, 100, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "soft strings",
+    "default_octave": 0,
+    "values": [40, 120, 60, 170, 150, 130, 0, 0, 120, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62888,
@@ -166,7 +955,122 @@
    "wobble"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "garage sub",
+    "default_octave": 0,
+    "values": [40, 18, 0, 120, 180, 40, 0, 0, 100, 110, 128, 128, 40, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "reese",
+    "default_octave": 0,
+    "values": [200, 18, 0, 140, 200, 50, 0, 0, 90, 90, 128, 128, 30, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "wobble 1/8",
+    "default_octave": 0,
+    "values": [150, 128, 0, 140, 200, 50, 0, 0, 110, 150, 128, 128, 30, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "speed garage",
+    "default_octave": 0,
+    "values": [90, 201, 0, 90, 100, 40, 0, 0, 105, 170, 128, 128, 20, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "reese lead",
+    "default_octave": 0,
+    "values": [230, 18, 0, 130, 200, 60, 0, 0, 120, 100, 128, 128, 30, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "squelch",
+    "default_octave": 0,
+    "values": [30, 18, 0, 90, 120, 50, 0, 0, 80, 220, 128, 128, 40, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "wob lead",
+    "default_octave": 0,
+    "values": [160, 164, 0, 140, 200, 60, 0, 0, 130, 140, 128, 128, 30, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "saw lead",
+    "default_octave": 0,
+    "values": [60, 18, 0, 120, 180, 60, 0, 0, 140, 60, 128, 128, 30, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "pluck arp",
+    "default_octave": 0,
+    "values": [20, 18, 0, 70, 0, 40, 0, 0, 70, 180, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "reese arp",
+    "default_octave": 0,
+    "values": [190, 18, 0, 80, 30, 40, 0, 0, 100, 90, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "wob arp",
+    "default_octave": 0,
+    "values": [120, 201, 0, 90, 60, 40, 0, 0, 120, 140, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "sub arp",
+    "default_octave": 0,
+    "values": [0, 18, 0, 80, 40, 40, 0, 0, 50, 40, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "reese pad",
+    "default_octave": 0,
+    "values": [220, 18, 80, 160, 200, 140, 0, 0, 100, 60, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "wob stab",
+    "default_octave": 0,
+    "values": [140, 128, 0, 100, 0, 60, 0, 0, 120, 130, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "saw stab",
+    "default_octave": 0,
+    "values": [60, 18, 0, 90, 0, 50, 0, 0, 130, 80, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "dark reese",
+    "default_octave": 0,
+    "values": [255, 91, 40, 160, 200, 120, 0, 0, 70, 110, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62889,
@@ -179,7 +1083,122 @@
    "tremolo"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "rhodes bass",
+    "default_octave": 0,
+    "values": [160, 0, 0, 150, 80, 50, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "soft bass",
+    "default_octave": 0,
+    "values": [50, 0, 0, 160, 90, 60, 0, 0, 110, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "growl bass",
+    "default_octave": 0,
+    "values": [230, 0, 0, 140, 70, 50, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "trem bass",
+    "default_octave": 0,
+    "values": [100, 150, 0, 160, 90, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "rhodes lead",
+    "default_octave": 0,
+    "values": [120, 80, 0, 170, 70, 70, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "soft tine",
+    "default_octave": 0,
+    "values": [30, 40, 0, 180, 60, 80, 0, 0, 115, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "bark lead",
+    "default_octave": 0,
+    "values": [230, 0, 0, 160, 70, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "vibe",
+    "default_octave": 0,
+    "values": [70, 220, 0, 180, 60, 90, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "tine arp",
+    "default_octave": 0,
+    "values": [80, 0, 0, 90, 0, 40, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "bell arp",
+    "default_octave": 0,
+    "values": [20, 30, 0, 100, 0, 50, 0, 0, 140, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "bark arp",
+    "default_octave": 0,
+    "values": [200, 0, 0, 80, 0, 40, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "trem arp",
+    "default_octave": 0,
+    "values": [100, 180, 0, 90, 0, 40, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "suitcase",
+    "default_octave": 0,
+    "values": [90, 120, 0, 180, 50, 70, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "stage",
+    "default_octave": 0,
+    "values": [60, 0, 0, 170, 60, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "bark keys",
+    "default_octave": 0,
+    "values": [200, 60, 0, 170, 50, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "dreamy",
+    "default_octave": 0,
+    "values": [50, 200, 0, 190, 70, 120, 0, 0, 108, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62890,
@@ -192,7 +1211,122 @@
    "fx"
   ],
   "p1Bipolar": true,
-  "p2Bipolar": true
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "ms bass",
+    "default_octave": 0,
+    "values": [64, 0, 0, 100, 150, 30, 0, 0, 70, 150, 128, 128, 30, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "zap bass",
+    "default_octave": 0,
+    "values": [128, 62, 0, 90, 120, 30, 0, 0, 90, 120, 128, 128, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "noise bass",
+    "default_octave": 0,
+    "values": [150, 205, 0, 100, 140, 30, 0, 0, 80, 170, 128, 128, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "growl",
+    "default_octave": 0,
+    "values": [141, 0, 0, 100, 170, 30, 0, 0, 75, 210, 128, 128, 30, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "ms lead",
+    "default_octave": 0,
+    "values": [165, 0, 0, 120, 200, 60, 0, 0, 110, 170, 128, 128, 40, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "unison lead",
+    "default_octave": 0,
+    "values": [128, 0, 0, 120, 210, 60, 0, 0, 120, 120, 128, 128, 30, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "breath lead",
+    "default_octave": 0,
+    "values": [186, 176, 0, 110, 190, 60, 0, 0, 130, 160, 128, 128, 20, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "scream lead",
+    "default_octave": 0,
+    "values": [192, 0, 0, 120, 220, 70, 0, 0, 100, 240, 128, 128, 50, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "laser",
+    "default_octave": 0,
+    "values": [128, 127, 0, 60, 0, 40, 0, 0, 150, 150, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "bleep",
+    "default_octave": 0,
+    "values": [192, 72, 0, 50, 0, 30, 0, 0, 140, 120, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "hat arp",
+    "default_octave": 0,
+    "values": [170, 255, 0, 40, 20, 30, 0, 0, 220, 60, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "pluck",
+    "default_octave": 0,
+    "values": [165, 22, 0, 70, 0, 40, 0, 0, 90, 200, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "wind",
+    "default_octave": 0,
+    "values": [128, 255, 110, 120, 220, 90, 0, 0, 120, 235, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "space zap",
+    "default_octave": 0,
+    "values": [128, 112, 0, 160, 150, 120, 0, 0, 140, 160, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "surf",
+    "default_octave": 0,
+    "values": [175, 235, 150, 160, 200, 180, 0, 0, 90, 150, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "ms brass",
+    "default_octave": 0,
+    "values": [165, 12, 30, 140, 170, 100, 0, 0, 90, 140, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62891,
@@ -205,7 +1339,122 @@
    "intensity"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": true
+  "p2Bipolar": true,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "ms bass",
+    "default_octave": 0,
+    "values": [60, 128, 0, 100, 180, 30, 0, 0, 80, 170, 128, 128, 40, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "acid glide",
+    "default_octave": 0,
+    "values": [50, 175, 0, 110, 150, 30, 0, 0, 70, 220, 128, 128, 80, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "growl",
+    "default_octave": 0,
+    "values": [200, 170, 0, 100, 180, 30, 0, 0, 90, 200, 128, 128, 30, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "sub drone",
+    "default_octave": 0,
+    "values": [20, 150, 0, 140, 220, 80, 0, 0, 60, 120, 128, 128, 60, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "monotron",
+    "default_octave": 0,
+    "values": [90, 190, 0, 120, 230, 40, 0, 0, 120, 200, 128, 128, 60, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "vibrato",
+    "default_octave": 0,
+    "values": [110, 100, 0, 120, 220, 60, 0, 0, 140, 120, 128, 128, 40, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "laser",
+    "default_octave": 0,
+    "values": [230, 20, 0, 100, 200, 40, 0, 0, 150, 150, 128, 128, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "scream",
+    "default_octave": 0,
+    "values": [40, 128, 0, 120, 230, 60, 0, 0, 160, 250, 128, 128, 50, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "zap",
+    "default_octave": 0,
+    "values": [200, 30, 0, 60, 0, 30, 0, 0, 140, 150, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "reso blip",
+    "default_octave": 0,
+    "values": [60, 128, 0, 50, 0, 30, 0, 0, 130, 230, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "wobble arp",
+    "default_octave": 0,
+    "values": [140, 200, 0, 80, 40, 40, 0, 0, 110, 180, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "rasp",
+    "default_octave": 0,
+    "values": [250, 60, 0, 70, 20, 30, 0, 0, 130, 140, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "drone",
+    "default_octave": 0,
+    "values": [30, 170, 100, 160, 220, 150, 0, 0, 90, 150, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "swarm",
+    "default_octave": 0,
+    "values": [80, 110, 60, 150, 200, 120, 0, 0, 120, 100, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "squelch chords",
+    "default_octave": 0,
+    "values": [60, 220, 0, 120, 150, 80, 0, 0, 80, 200, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "soft saw",
+    "default_octave": 0,
+    "values": [40, 128, 20, 140, 190, 110, 0, 0, 110, 60, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62892,
@@ -218,7 +1467,122 @@
    "chord"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "fm bass",
+    "default_octave": 0,
+    "values": [160, 0, 0, 90, 100, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "round bass",
+    "default_octave": 0,
+    "values": [60, 0, 0, 110, 140, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "slap fm",
+    "default_octave": 0,
+    "values": [230, 0, 0, 70, 40, 30, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "sub fm",
+    "default_octave": 0,
+    "values": [20, 0, 0, 120, 180, 40, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "fm lead",
+    "default_octave": 0,
+    "values": [150, 0, 0, 120, 170, 70, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "soft rhodes",
+    "default_octave": 0,
+    "values": [70, 0, 0, 140, 120, 90, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "bark lead",
+    "default_octave": 0,
+    "values": [230, 0, 0, 100, 150, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "glass",
+    "default_octave": 0,
+    "values": [40, 0, 10, 130, 200, 110, 0, 0, 150, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "fm pluck",
+    "default_octave": 0,
+    "values": [140, 0, 0, 70, 0, 40, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "min9 arp",
+    "default_octave": 0,
+    "values": [110, 78, 0, 80, 20, 50, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "bell arp",
+    "default_octave": 0,
+    "values": [200, 0, 0, 90, 0, 60, 0, 0, 150, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "maj9 arp",
+    "default_octave": 0,
+    "values": [100, 130, 0, 80, 20, 50, 0, 0, 128, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "kay keys",
+    "default_octave": 0,
+    "values": [120, 78, 0, 120, 110, 80, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "maj9 keys",
+    "default_octave": 0,
+    "values": [110, 130, 0, 120, 110, 80, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "dom9 stab",
+    "default_octave": 0,
+    "values": [150, 182, 0, 80, 0, 60, 0, 0, 128, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "min11 pad",
+    "default_octave": 0,
+    "values": [80, 234, 80, 160, 200, 150, 0, 0, 110, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62893,
@@ -231,7 +1595,122 @@
    "chord"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "wave bass",
+    "default_octave": 0,
+    "values": [20, 0, 0, 90, 120, 40, 0, 0, 60, 80, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "organ bass",
+    "default_octave": 0,
+    "values": [60, 0, 0, 100, 140, 40, 0, 0, 70, 50, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "vocal bass",
+    "default_octave": 0,
+    "values": [150, 0, 0, 90, 110, 40, 0, 0, 65, 90, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "metal bass",
+    "default_octave": 0,
+    "values": [230, 0, 0, 80, 100, 40, 0, 0, 80, 120, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "ppg lead",
+    "default_octave": 0,
+    "values": [200, 0, 0, 120, 180, 70, 0, 0, 120, 60, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "vocal lead",
+    "default_octave": 0,
+    "values": [140, 0, 10, 120, 190, 80, 0, 0, 110, 70, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "glass lead",
+    "default_octave": 0,
+    "values": [250, 0, 0, 110, 170, 80, 0, 0, 150, 30, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "soft wave",
+    "default_octave": 0,
+    "values": [10, 0, 20, 130, 200, 90, 0, 0, 140, 20, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "dub stab arp",
+    "default_octave": 0,
+    "values": [40, 230, 0, 70, 0, 50, 0, 0, 70, 100, 128, 200, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "min7 arp",
+    "default_octave": 0,
+    "values": [90, 100, 0, 80, 30, 50, 0, 0, 90, 70, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "metal arp",
+    "default_octave": 0,
+    "values": [220, 0, 0, 70, 0, 40, 0, 0, 110, 80, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "organ arp",
+    "default_octave": 0,
+    "values": [50, 0, 0, 80, 40, 50, 0, 0, 100, 40, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "huckaby min9",
+    "default_octave": 0,
+    "values": [70, 160, 0, 110, 60, 70, 0, 0, 70, 90, 128, 200, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "dub chord",
+    "default_octave": 0,
+    "values": [40, 230, 0, 90, 0, 80, 0, 0, 60, 110, 128, 240, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "deep min7",
+    "default_octave": 0,
+    "values": [110, 100, 20, 150, 150, 120, 0, 0, 80, 60, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "smoky pad",
+    "default_octave": 0,
+    "values": [90, 160, 120, 180, 200, 180, 0, 0, 90, 40, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62894,
@@ -244,7 +1723,122 @@
    "color"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "csaw bass",
+    "default_octave": 0,
+    "values": [40, 200, 0, 90, 150, 40, 0, 0, 16, 60, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "fm bass",
+    "default_octave": 0,
+    "values": [90, 110, 0, 80, 120, 40, 0, 0, 144, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "fold bass",
+    "default_octave": 0,
+    "values": [120, 0, 0, 100, 140, 40, 0, 0, 112, 40, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "morph bass",
+    "default_octave": 0,
+    "values": [140, 170, 0, 90, 140, 40, 0, 0, 48, 30, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "csaw lead",
+    "default_octave": 0,
+    "values": [70, 150, 0, 120, 200, 70, 0, 0, 16, 0, 128, 128, 30, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "fbfm lead",
+    "default_octave": 0,
+    "values": [120, 140, 0, 110, 180, 80, 0, 0, 176, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "vosim lead",
+    "default_octave": 0,
+    "values": [150, 90, 10, 120, 200, 80, 0, 0, 208, 0, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "sawsq lead",
+    "default_octave": 0,
+    "values": [100, 160, 0, 120, 190, 70, 0, 0, 80, 20, 128, 128, 0, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "fm bell",
+    "default_octave": 0,
+    "values": [150, 200, 0, 90, 0, 70, 0, 0, 144, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "wtbl arp",
+    "default_octave": 0,
+    "values": [120, 60, 0, 80, 40, 50, 0, 0, 240, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "fold arp",
+    "default_octave": 0,
+    "values": [170, 90, 0, 70, 0, 40, 0, 0, 112, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "vosim arp",
+    "default_octave": 0,
+    "values": [90, 170, 0, 80, 30, 40, 0, 0, 208, 0, 128, 128, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "wtbl pad",
+    "default_octave": 0,
+    "values": [90, 40, 110, 160, 200, 150, 0, 0, 240, 30, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "csaw pad",
+    "default_octave": 0,
+    "values": [60, 90, 90, 160, 200, 150, 0, 0, 16, 70, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "fold keys",
+    "default_octave": 0,
+    "values": [80, 128, 0, 130, 120, 90, 0, 0, 112, 20, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "fm keys",
+    "default_octave": 0,
+    "values": [70, 128, 0, 120, 110, 80, 0, 0, 144, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62895,
@@ -257,7 +1851,45 @@
    "flutter"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 1024,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "cassette",
+    "default_octave": 0,
+    "values": [60, 70, 0, 0, 0, 0, 0, 0, 127, 0, 60, 255, 0, 0, 127, 255, 255, 90]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "walkman",
+    "default_octave": 0,
+    "values": [120, 120, 0, 0, 0, 0, 0, 0, 127, 0, 140, 255, 0, 0, 127, 255, 255, 90]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "lofi",
+    "default_octave": 0,
+    "values": [170, 60, 0, 0, 0, 0, 0, 0, 127, 0, 200, 255, 0, 0, 127, 255, 255, 90]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "warble",
+    "default_octave": 0,
+    "values": [230, 30, 0, 0, 0, 0, 0, 0, 127, 0, 90, 255, 0, 0, 127, 255, 255, 90]
+   },
+   {
+    "slot": 0,
+    "index": 4,
+    "name": "flutter",
+    "default_octave": 0,
+    "values": [20, 200, 0, 0, 0, 0, 0, 0, 127, 0, 40, 255, 0, 0, 127, 255, 255, 90]
+   }
+  ]
  },
  {
   "id": 62896,
@@ -270,7 +1902,122 @@
    "drive"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "808 glide",
+    "default_octave": 0,
+    "values": [40, 70, 0, 170, 150, 60, 0, 0, 200, 60, 128, 128, 70, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "808 mono",
+    "default_octave": 0,
+    "values": [40, 40, 0, 150, 110, 50, 0, 0, 190, 80, 128, 128, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "808 dirty",
+    "default_octave": 0,
+    "values": [60, 200, 0, 160, 140, 60, 0, 0, 150, 120, 128, 128, 50, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "808 sub",
+    "default_octave": 0,
+    "values": [20, 0, 0, 190, 180, 70, 0, 0, 255, 0, 128, 128, 40, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "808 lead",
+    "default_octave": 0,
+    "values": [30, 150, 0, 140, 180, 80, 0, 0, 200, 60, 128, 128, 60, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "sine lead",
+    "default_octave": 0,
+    "values": [10, 60, 10, 120, 200, 90, 0, 0, 255, 20, 128, 128, 40, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "zap lead",
+    "default_octave": 0,
+    "values": [180, 120, 0, 100, 150, 60, 0, 0, 180, 100, 128, 128, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "soft sine",
+    "default_octave": 0,
+    "values": [0, 0, 40, 120, 200, 120, 0, 0, 200, 0, 128, 128, 30, 128, 100, 255, 0, 220]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "808 blip",
+    "default_octave": 0,
+    "values": [60, 80, 0, 90, 0, 40, 0, 0, 200, 100, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "zap arp",
+    "default_octave": 0,
+    "values": [200, 100, 0, 70, 0, 30, 0, 0, 180, 80, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "sine arp",
+    "default_octave": 0,
+    "values": [10, 30, 0, 100, 60, 50, 0, 0, 255, 30, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "dirty arp",
+    "default_octave": 0,
+    "values": [40, 220, 0, 80, 40, 40, 0, 0, 150, 90, 128, 128, 0, 127, 0, 0, 0, 128]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "808 chords",
+    "default_octave": 0,
+    "values": [30, 60, 0, 170, 120, 70, 0, 0, 200, 60, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "sine pad",
+    "default_octave": 0,
+    "values": [0, 20, 120, 160, 200, 160, 0, 0, 255, 0, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "dirty keys",
+    "default_octave": 0,
+    "values": [30, 180, 0, 140, 100, 80, 0, 0, 140, 80, 128, 128, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "zap stabs",
+    "default_octave": 0,
+    "values": [150, 90, 0, 90, 0, 50, 0, 0, 190, 90, 128, 128, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62897,
@@ -283,7 +2030,52 @@
    "punch"
   ],
   "p1Bipolar": true,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 15,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "808",
+    "default_octave": 0,
+    "values": [128, 40, 60, 150, 0, 180, 0, 0, 120, 70, 128, 140, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "808 clean",
+    "default_octave": 0,
+    "values": [128, 40, 60, 150, 0, 180, 0, 0, 60, 0, 128, 200, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "808 long",
+    "default_octave": 0,
+    "values": [128, 40, 70, 230, 0, 200, 0, 0, 40, 0, 128, 200, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "punch",
+    "default_octave": 0,
+    "values": [128, 90, 25, 110, 0, 150, 0, 0, 140, 40, 128, 200, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 4,
+    "name": "dirty",
+    "default_octave": 0,
+    "values": [128, 60, 50, 170, 0, 170, 0, 0, 90, 200, 128, 115, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 0,
+    "index": 5,
+    "name": "tom",
+    "default_octave": 0,
+    "values": [128, 30, 80, 120, 0, 190, 0, 0, 30, 0, 128, 200, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62898,
@@ -296,7 +2088,122 @@
    "wave"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "106 bass",
+    "default_octave": -1,
+    "values": [150, 60, 0, 70, 60, 30, 0, 20, 70, 60, 128, 140, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "sub pluck",
+    "default_octave": -1,
+    "values": [200, 40, 0, 50, 0, 25, 0, 10, 40, 40, 128, 142, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "square bass",
+    "default_octave": -1,
+    "values": [120, 128, 0, 80, 120, 35, 0, 20, 60, 30, 128, 140, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "reso glide",
+    "default_octave": -1,
+    "values": [230, 20, 0, 60, 20, 30, 0, 25, 50, 200, 128, 138, 30, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "106 lead",
+    "default_octave": 0,
+    "values": [140, 200, 0, 90, 180, 50, 128, 77, 120, 80, 128, 132, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "brassy",
+    "default_octave": 0,
+    "values": [180, 110, 40, 110, 170, 60, 115, 70, 90, 50, 128, 132, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "thin pulse",
+    "default_octave": 0,
+    "values": [100, 240, 0, 80, 200, 50, 110, 60, 150, 40, 128, 130, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "reso lead",
+    "default_octave": 0,
+    "values": [160, 30, 0, 100, 160, 60, 120, 80, 100, 180, 128, 128, 25, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "pluck arp",
+    "default_octave": 0,
+    "values": [200, 60, 0, 45, 0, 25, 128, 77, 70, 90, 128, 135, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "square blip",
+    "default_octave": 0,
+    "values": [150, 128, 0, 35, 0, 20, 115, 60, 80, 40, 128, 135, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "reso arp",
+    "default_octave": 0,
+    "values": [210, 30, 0, 50, 0, 30, 120, 80, 55, 200, 128, 133, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "soft arp",
+    "default_octave": 0,
+    "values": [60, 90, 0, 70, 40, 40, 110, 70, 110, 20, 128, 136, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "poly brass",
+    "default_octave": 0,
+    "values": [120, 110, 30, 100, 200, 70, 128, 90, 110, 40, 128, 136, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "square pad",
+    "default_octave": 0,
+    "values": [60, 140, 80, 120, 230, 100, 115, 90, 100, 20, 128, 136, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "pluck chords",
+    "default_octave": 0,
+    "values": [190, 70, 0, 60, 30, 40, 115, 70, 80, 60, 128, 138, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "dark keys",
+    "default_octave": 0,
+    "values": [90, 50, 0, 90, 120, 50, 110, 60, 60, 30, 128, 140, 0, 128, 100, 255, 0, 0]
+   }
+  ]
  },
  {
   "id": 62899,
@@ -309,7 +2216,122 @@
    "movement"
   ],
   "p1Bipolar": false,
-  "p2Bipolar": false
+  "p2Bipolar": false,
+  "trackmask": 240,
+  "presets": [
+   {
+    "slot": 0,
+    "index": 0,
+    "name": "pad bass",
+    "default_octave": -1,
+    "values": [0, 60, 0, 90, 200, 40, 0, 20, 70, 0, 128, 140, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 1,
+    "name": "soft sub",
+    "default_octave": -1,
+    "values": [0, 20, 0, 70, 220, 30, 0, 0, 25, 0, 128, 142, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 2,
+    "name": "string bass",
+    "default_octave": -1,
+    "values": [0, 150, 5, 100, 170, 40, 0, 25, 120, 0, 128, 138, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 0,
+    "index": 3,
+    "name": "drift bass",
+    "default_octave": -1,
+    "values": [0, 255, 0, 80, 220, 50, 0, 30, 90, 0, 128, 140, 20, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 1,
+    "index": 0,
+    "name": "nappe",
+    "default_octave": 0,
+    "values": [0, 210, 110, 120, 220, 140, 128, 90, 140, 0, 128, 132, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 1,
+    "index": 1,
+    "name": "brass swell",
+    "default_octave": 0,
+    "values": [0, 90, 60, 100, 200, 60, 110, 60, 200, 0, 128, 132, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 1,
+    "index": 2,
+    "name": "str machine",
+    "default_octave": 0,
+    "values": [0, 255, 20, 100, 230, 90, 115, 80, 170, 0, 128, 130, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 1,
+    "index": 3,
+    "name": "glide lead",
+    "default_octave": 0,
+    "values": [0, 120, 0, 90, 210, 40, 110, 50, 180, 0, 128, 130, 40, 128, 100, 255, 0, 200]
+   },
+   {
+    "slot": 2,
+    "index": 0,
+    "name": "glass arp",
+    "default_octave": 0,
+    "values": [0, 140, 0, 60, 0, 40, 128, 80, 190, 0, 128, 135, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 1,
+    "name": "soft keys",
+    "default_octave": 0,
+    "values": [0, 80, 0, 90, 60, 50, 110, 60, 110, 0, 128, 135, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 2,
+    "name": "shimmer",
+    "default_octave": 0,
+    "values": [200, 255, 0, 70, 40, 60, 120, 90, 230, 0, 128, 133, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 2,
+    "index": 3,
+    "name": "dark pluck",
+    "default_octave": 0,
+    "values": [0, 60, 0, 40, 0, 25, 105, 45, 60, 0, 128, 138, 0, 127, 0, 0, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 0,
+    "name": "wide pad",
+    "default_octave": 0,
+    "values": [0, 255, 90, 100, 220, 90, 128, 100, 110, 0, 128, 140, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 1,
+    "name": "min9 pad",
+    "default_octave": 0,
+    "values": [200, 230, 60, 100, 230, 110, 115, 90, 160, 0, 128, 136, 0, 128, 100, 255, 0, 128]
+   },
+   {
+    "slot": 3,
+    "index": 2,
+    "name": "stab min7",
+    "default_octave": 0,
+    "values": [120, 150, 0, 45, 0, 30, 120, 70, 200, 0, 128, 150, 0, 128, 100, 255, 0, 0]
+   },
+   {
+    "slot": 3,
+    "index": 3,
+    "name": "dark min7",
+    "default_octave": 0,
+    "values": [120, 200, 160, 140, 255, 180, 110, 100, 40, 0, 128, 140, 0, 128, 100, 255, 0, 128]
+   }
+  ]
  },
  {
   "id": 62902,
@@ -517,6 +2539,32 @@
    "fm"
   ],
   "p1Bipolar": true,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62922,
+  "name": "finalizer",
+  "kind": "fx",
+  "summary": "One-knob mastering for the master track: tone, glue, loudness and a brickwall ceiling.",
+  "source": "zoon",
+  "labels": [
+   "amount",
+   "drive"
+  ],
+  "p1Bipolar": false,
+  "p2Bipolar": false
+ },
+ {
+  "id": 62923,
+  "name": "helix",
+  "kind": "synth",
+  "summary": "A DNA synth: a sine under two strands of folded waves, grown from each OP-Z's own genome.",
+  "source": "zoon",
+  "labels": [
+   "coil",
+   "splice"
+  ],
+  "p1Bipolar": false,
   "p2Bipolar": false
  }
 ]

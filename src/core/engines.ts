@@ -15,6 +15,9 @@ export interface EngineInfo {
   labels: [string, string] | null;
   p1Bipolar: boolean;
   p2Bipolar: boolean;
+  /** Pour les moteurs d'opz-synths : leurs presets (presets.json) et les pistes où ils vont. */
+  trackmask?: number;
+  presets?: { slot: number; index: number; name: string; default_octave: number; values: number[] }[];
 }
 
 export const ENGINES: readonly EngineInfo[] = catalog as EngineInfo[];

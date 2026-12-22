@@ -35,6 +35,7 @@ The **demo** button runs everything against a simulated OP-Z, no device needed.
 - **Custom engine names**: shows the names of zoon and community engines and their P1/P2 knobs
 - **Sets**: save the whole slot layout and reload it later
 - **Backups**: dated backups over USB or of the full disk, with a safe restore
+- **Engine presets that stay**: writes the opz-synths engines' presets into the OP-Z's own user preset store (content mode), so a restart doesn't wipe them; hand-stored presets are kept
 - English and French interface
 
 ## Develop
