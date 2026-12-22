@@ -40,6 +40,8 @@ const plural = (n: number, word: string) => `${word}${n > 1 ? 's' : ''}`;
 export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }: Props) {
   const [archives, setArchives] = useState<ArchiveInfo[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
+  /** La part faite (0..1) pour la barre de progression ; null : en cours, sans total connu. */
+  const [frac, setFrac] = useState<number | null>(null);
   const [message, setMessage] = useState<Msg>(null);
   const [source, setSource] = useState<{ label: string; backup: ParsedBackup } | null>(null);
   const [prep, setPrep] = useState<Prepared | null>(null);
@@ -68,6 +70,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
     setBusy(label);
     try { await body(); } catch (e) { setMessage({ kind: 'error', text: L(`${label} impossible : ${(e as Error).message}`, `${label} failed: ${(e as Error).message}`) }); } finally {
       setProgress(null);
+      setFrac(null);
       setBusy(null);
     }
   };
@@ -93,7 +96,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
     };
     kick();
     const r = await Promise.race([
-      usbBackup(opz, (d, t, path) => { kick(); setProgress(L(`lecture ${d} / ${t} : ${path}`, `reading ${d} / ${t}: ${path}`)); }, ac.signal),
+      usbBackup(opz, (d, t, path) => { kick(); setFrac(d ? d / t : null); setProgress(L(`lecture ${d} / ${t} : ${path}`, `reading ${d} / ${t}: ${path}`)); }, ac.signal),
       stopped,
     ]).finally(() => { clearTimeout(watchdog); abort.current = null; });
     await keep(r, 'usb');
@@ -108,7 +111,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
       dir = await window.showDirectoryPicker({ id: 'opz-disk', mode: 'read' });
     } catch { return; }
     await guard('backup', async () => {
-      const r = await diskBackup(dir, (n, path) => setProgress(`copie de ${n} fichiers : ${path}`));
+      const r = await diskBackup(dir, (n, path) => setProgress(L(`copie de ${n} fichiers : ${path}`, `copying ${n} files: ${path}`)));
       await keep(r, 'disque');
       const b = parseBackupZip(r.zip);
       const s = b.samples.length;
@@ -176,7 +179,7 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
 
   const prepare = () => guard(L('préparation', 'preparing'), async () => {
     if (!opz || !source) return;
-    const safety = await usbBackup(opz, (d, t) => setProgress(L(`backup de sécurité : ${d} / ${t}`, `safety backup: ${d} / ${t}`)));
+    const safety = await usbBackup(opz, (d, t) => { setFrac(d ? d / t : null); setProgress(L(`backup de sécurité : ${d} / ${t}`, `safety backup: ${d} / ${t}`)); });
     const name = safety.name.replace('opz-backup-usb', 'opz-backup-usb-avant-restauration');
     const saved = await store({ ...safety, name }, 'usb');
     await reload();
@@ -283,6 +286,12 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
           );
         })()}
 
+        {busy && (
+          <div className={`bar backup-bar ${frac == null ? 'busy' : ''}`} role="progressbar" aria-label={L('Progression', 'Progress')}
+            aria-valuemin={0} aria-valuemax={100} aria-valuenow={frac == null ? undefined : Math.round(frac * 100)}>
+            <div style={{ width: `${Math.round((frac ?? 0) * 100)}%` }} />
+          </div>
+        )}
         {progress && <p className="label" aria-live="polite">{progress}</p>}
         {message && <p className={`msg ${message.kind}`} role="status">{message.text}</p>}
 

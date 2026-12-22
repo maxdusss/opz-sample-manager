@@ -635,3 +635,9 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .scope { display: inline-flex; align-items: center; }
 .scope-canvas { width: 180px; height: 34px; border: 1px solid var(--ink); color: var(--ink); cursor: pointer; display: block; }
 .scope-canvas.warn { border-style: dashed; }
+.backup-bar { position: relative; overflow: hidden; margin-top: 8px; }
+.backup-bar > div { transition: width 200ms ease-out; }
+/* en cours sans total connu (ou entre deux fichiers) : une bande qui défile */
+.backup-bar.busy::after { content: ''; position: absolute; top: 0; bottom: 0; width: 25%; background: var(--ink); opacity: 0.5;
+  animation: backup-slide 1.1s linear infinite; }
+@keyframes backup-slide { from { left: -25%; } to { left: 100%; } }
