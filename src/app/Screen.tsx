@@ -318,7 +318,8 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
               <PianoRoll project={project} pat={pat} track={sel} stepCount={stepCount} playPos={playPos}
                 editable={editable && writeOn}
                 onEdit={(apply) => session.current?.edit({ pattern: pat, track: sel, apply })}
-                onAudition={(n) => audition(sel, n)} onUndo={() => session.current?.undo()} />
+                onAudition={(n) => audition(sel, n)} onUndo={() => session.current?.undo()}
+                paramName={(p) => (p === 'p1' || p === 'p2') && track && sel < 12 ? plugView(track.plug).labels[p === 'p1' ? 0 : 1] : PARAM_LABEL[p] ?? p} />
             ) : (<>
             <div className="steps" role="grid" aria-label={L(`Pas de ${TRACK_LABELS[sel]}`, `Steps of ${TRACK_LABELS[sel]}`)}>
               {Array.from({ length: 16 }, (_, s) => {

@@ -3,6 +3,7 @@
 // (24 par pas) ; au plus 2, 4 ou 8 notes par pas selon la piste ; les pistes de batterie jouent les touches 53 à 76.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AutoLane } from './AutoLane';
 import { L } from '../i18n';
 import { project as proj } from '../vendor/opz-core/index.ts';
 
@@ -19,6 +20,8 @@ interface Props {
   onEdit: (apply: (p: proj.Project) => void) => void;
   onAudition?: (note: number) => void;
   onUndo?: () => void;
+  /** Le nom d'un paramètre, pour la ligne d'automation (P1 et P2 : les molettes du moteur). */
+  paramName?: (p: proj.Param) => string;
 }
 
 const U = proj.STEP_UNITS;
@@ -114,7 +117,7 @@ export function writeNotes(p: proj.Project, pat: number, track: number, next: Ro
   });
 }
 
-export function PianoRoll({ project, pat, track, stepCount: count, playPos, editable, onEdit, onAudition, onUndo }: Props) {
+export function PianoRoll({ project, pat, track, stepCount: count, playPos, editable, onEdit, onAudition, onUndo, paramName }: Props) {
   const [countDrag, setCountDrag] = useState<number | null>(null);
   const stepCount = countDrag ?? count;
   const stepLength = project.track(pat, track).step_length || 1;
@@ -551,6 +554,8 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
           ))}
         </div>
       </div>
+      <AutoLane project={project} pat={pat} track={track} stepCount={stepCount} colW={colW} sbw={sbw} editable={editable}
+        onEdit={onEdit} name={paramName ?? ((p) => p)} />
       <p className="label roll-help" aria-live="polite">
         {msg ? <strong>{msg}</strong>
           : selNotes.length === 1 ? `${drum ? `${L('touche', 'key')} ${selNotes[0]!.note - 52}` : noteName(selNotes[0]!.note)} · ${L('pas', 'step')} ${selNotes[0]!.s + 1} · ${L('vélocité', 'velocity')} ${selNotes[0]!.velocity}`
