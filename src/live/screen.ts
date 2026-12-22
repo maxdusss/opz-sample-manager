@@ -248,8 +248,14 @@ export class ScreenSession {
     }
   }
 
+  /** Diagnostic : chaque type de message reçu, son nombre, sa longueur et ses premiers octets (le dernier reçu). */
+  readonly seen = new Map<number, { n: number; len: number; hex: string; at: number }>();
+
   private async handle(f: { messageId: number; payload: Uint8Array }) {
     {
+      const was = this.seen.get(f.messageId);
+      this.seen.set(f.messageId, { n: (was?.n ?? 0) + 1, len: f.payload.length, at: Date.now(),
+        hex: Array.from(f.payload.subarray(0, 24), (b) => b.toString(16).padStart(2, '0')).join(' ') });
       switch (f.messageId) {
         case 0x01:
           this.lastAck = this.clock();

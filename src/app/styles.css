@@ -621,3 +621,8 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .lang-switch .chip.on, .lang-switch .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .support-link { font-size: 12px; color: var(--ink); text-decoration: none; border-bottom: 1px dotted var(--ink); margin-left: 6px; white-space: nowrap; }
 .support-link:hover { border-bottom-style: solid; }
+.screen-diag { margin-top: 10px; }
+.screen-diag table { border-collapse: collapse; font-size: 11px; margin: 6px 0; }
+.screen-diag td { padding: 1px 6px 1px 0; white-space: nowrap; }
+.screen-diag td code { font-size: 10px; }
+.screen-diag tr.hot td { background: #000; color: #fff; }
