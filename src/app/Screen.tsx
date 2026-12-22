@@ -106,9 +106,21 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   // `$05` donne le pas de chaque piste ; l'horloge fait avancer entre deux corrections.
   const posClocks = useRef(0);
   useEffect(() => { posClocks.current = clock.current.clocks; }, [state?.positions]);
+  // Sans horloge MIDI (le MIDI sortant de l'OP-Z éteint) : l'horloge est estimée au tempo du projet (`$0C`),
+  // depuis la dernière position reçue (`$05`) ou le départ de la lecture.
+  const playAt = useRef(0);
+  useEffect(() => { if (playing) playAt.current = performance.now(); }, [playing]);
+  const bpm = transport.bpm || state?.tempo || 0;
+  const midiClock = !!clock.current.at && Date.now() - clock.current.at < 1000;
   const stepOf = (t: number, n: number, m: number) => {
     if (!playing || !m) return -1;
     const pos = state?.positions;
+    if (!midiClock && bpm) {
+      const from = pos && pos.at >= playAt.current ? pos.at : playAt.current;
+      const ticks = ((performance.now() - from) / 1000) * (bpm * 24 / 60);
+      const start = pos && pos.at >= playAt.current ? pos.steps[t]! : 0;
+      return (start + Math.floor(ticks / 6 / m)) % n;
+    }
     if (pos) return (pos.steps[t]! + Math.floor(Math.max(0, transport.clocks - posClocks.current) / 6 / m)) % n;
     return Math.floor(transport.clocks / 6 / m) % n;
   };
@@ -248,14 +260,9 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
         <span className="screen-facts">
           {state?.project != null && <span>{L('projet', 'project')} <strong>{state.project + 1}</strong></span>}
           <span>pattern <strong>{pat + 1}</strong></span>
-          <span>tempo <strong>{transport.bpm ? Math.round(transport.bpm) : '—'}</strong></span>
+          <span>tempo <strong>{bpm ? Math.round(bpm) : '—'}</strong></span>
           <span>{playing ? L('▶ lecture', '▶ playing') : L('■ arrêt', '■ stopped')}</span>
         </span>
-        {!demo && state?.connected && !clock.current.at && Date.now() - noteAt < 4000 && (
-          <span className="label screen-hint" title={L('Réglages MIDI de l’OP-Z (manuel p.57) : tiens tempo + écran ; la touche 5 active l’envoi de l’horloge (clock out).', 'The OP-Z’s MIDI settings (manual p.57): hold tempo + screen; key 5 turns on clock out.')}>
-            {L('pas d’horloge MIDI reçue : sur l’OP-Z, tiens tempo + écran puis appuie sur 5 (clock out)', 'no MIDI clock received: on the OP-Z, hold tempo + screen, then press 5 (clock out)')}
-          </span>
-        )}
         <span className="row" style={{ marginLeft: 'auto' }}>
           {!demo && <Scope active={active} />}
           <label className="check"><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> {L('suivre la piste de l’OP-Z', 'follow the OP-Z’s track')}</label>

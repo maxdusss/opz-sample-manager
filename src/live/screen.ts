@@ -66,6 +66,8 @@ export interface ScreenState {
   address: number | null;
   /** Dernière `$07` : pattern et projet en cours. */
   pattern: number | null;
+  /** Le tempo du projet actif (son bloc global, `$0C`), en BPM. */
+  tempo?: number;
   project: number | null;
   /** Heure (ms) de la dernière banque reçue. */
   readAt: number | null;
@@ -296,6 +298,17 @@ export class ScreenSession {
             }
           }
           break;
+        case 0x0c: {
+          // le bloc global du projet actif, compressé : son tempo (u16 à l'octet 516)
+          try {
+            const g = decompress(f.payload, proj.GLOBAL_SIZE);
+            if (g.length >= 518) {
+              const bpm = g[516]! | (g[517]! << 8);
+              if (bpm >= 20 && bpm <= 300 && bpm !== this.state.tempo) this.emit({ tempo: bpm });
+            }
+          } catch { /* un bloc illisible : on garde le tempo d'avant */ }
+          break;
+        }
         case 0x05:
           if (f.payload.length === 17) this.emit({ positions: { steps: Array.from(f.payload.subarray(0, 16), (b) => b >> 4), at: performance.now() } });
           break;
