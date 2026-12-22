@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Scope } from './Scope';
 import { type Doc, project as proj } from '../vendor/opz-core/index.ts';
 import { CC_PARAMS, ScreenSession, type ScreenState, type SharedPort, ccToByte } from '../live/screen';
 import { type LiveMidi, liveMidi } from '../live/webmidi';
@@ -259,6 +260,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
           </span>
         )}
         <span className="row" style={{ marginLeft: 'auto' }}>
+          {!demo && <Scope active={active} />}
           <label className="check"><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> {L('suivre la piste de l’OP-Z', 'follow the OP-Z’s track')}</label>
           <button type="button" className="btn small" disabled={paused || !state?.connected} onClick={() => session.current?.refresh()}>{L('relire', 'reload')}</button>
         </span>

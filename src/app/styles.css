@@ -632,3 +632,6 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .roll-auto-lane .auto-bar { position: absolute; bottom: 0; background: var(--ink); }
 .roll-auto-lane .auto-bar.off { opacity: 0.3; }
 .roll-auto-lane .auto-base { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--ink); opacity: 0.45; }
+.scope { display: inline-flex; align-items: center; }
+.scope-canvas { width: 180px; height: 34px; border: 1px solid var(--ink); color: var(--ink); cursor: pointer; display: block; }
+.scope-canvas.warn { border-style: dashed; }
