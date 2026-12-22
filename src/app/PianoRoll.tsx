@@ -83,14 +83,12 @@ type Drag =
  *  - flèche (mode sélection) : glisser dans le vide = lasso, double-clic = ajouter ou effacer, glisser une note = la
  *    déplacer (⌥ : la copier, ⌘ : sans grille), bord = durée, ⌘D = dupliquer, flèches = déplacer ;
  *  - crayon (Draw Mode, B) : clic = une note d'un pas, clic sur une note = l'effacer ; glisser = dessiner (ou effacer,
- *    si on part d'une note) sur la même hauteur ;
- *  - pinceau : le crayon, mais la hauteur suit le pointeur. */
-export type Tool = 'arrow' | 'pencil' | 'brush';
+ *    si on part d'une note) sur la même hauteur. */
+export type Tool = 'arrow' | 'pencil';
 const tool = (fr: string, en: string) => ({ get name() { return L(fr, en); } });
 const TOOLS: { id: Tool; readonly name: string; key: string; icon: string }[] = [
   { id: 'arrow', ...tool('flèche', 'arrow'), key: 'V', icon: 'M4 2l12 8-5.5 1.2L14 17l-2.2 1-2.6-5.6L5 16z' },
   { id: 'pencil', ...tool('crayon', 'pencil'), key: 'B', icon: 'M3 17l1-4.2L13.6 3.2a1.4 1.4 0 0 1 2 0l1.2 1.2a1.4 1.4 0 0 1 0 2L7.2 16 3 17zm2.3-3.6l-.5 2.3 2.3-.5' },
-  { id: 'brush', ...tool('pinceau', 'brush'), key: 'P', icon: 'M16.8 2.4a1.3 1.3 0 0 1 1.8 1.8l-7.4 8.6-3-3zM7.2 10.6l3.2 3.2c-.4 2.6-2.6 4.3-5.6 4.2-1 0-2-.3-2.8-.8 1.4-.6 1.8-1.6 1.9-2.8.2-2.2 1.6-3.7 3.3-3.8z' },
 ];
 
 export function readNotes(project: proj.Project, pat: number, track: number): RollNote[] {
@@ -135,7 +133,7 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
   const [root, setRoot] = useState(() => stored('samplez-roll-root', 0));
   const [scale, setScale] = useState(() => stored('samplez-roll-scale', -1));
   const [fold, setFold] = useState(() => localStorage.getItem('samplez-roll-fold') === '1');
-  const [tool, setTool] = useState<Tool>(() => (localStorage.getItem('samplez-roll-tool') as Tool | null) ?? 'pencil');
+  const [tool, setTool] = useState<Tool>(() => (localStorage.getItem('samplez-roll-tool') === 'arrow' ? 'arrow' : 'pencil'));
   useEffect(() => { localStorage.setItem('samplez-roll-tool', tool); }, [tool]);
   useEffect(() => {
     localStorage.setItem('samplez-roll-root', String(root));
@@ -234,7 +232,7 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
     const r0 = target?.getBoundingClientRect();
     const edge = !!r0 && e.clientX > r0.right - 6;
     // ⌥ sur une note : la dupliquer en la glissant, avec n'importe quel outil (comme dans Ableton)
-    if (editable && (tool === 'pencil' || tool === 'brush') && !edge && !e.shiftKey && !(e.altKey && k)) {
+    if (editable && tool === 'pencil' && !edge && !e.shiftKey && !(e.altKey && k)) {
       // Draw Mode : partir d'une note efface, partir du vide dessine ; le crayon garde la hauteur du départ.
       const startNote = k ? notes.find((m) => keyOf(m) === k)!.note : noteAtY(y);
       orig.current = notes;
@@ -558,8 +556,7 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
           : selNotes.length === 1 ? `${drum ? `${L('touche', 'key')} ${selNotes[0]!.note - 52}` : noteName(selNotes[0]!.note)} · ${L('pas', 'step')} ${selNotes[0]!.s + 1} · ${L('vélocité', 'velocity')} ${selNotes[0]!.velocity}`
             : selNotes.length > 1 ? L(`${selNotes.length} notes sélectionnées`, `${selNotes.length} notes selected`)
               : editable ? (tool === 'arrow' ? L('flèche : glisser dans le vide : lasso · glisser une note : déplacer (⌥ copier, ⌘ sans grille) · bord : durée · double-clic : ajouter ou effacer · ⌘D dupliquer · ⌫ effacer · ↑↓ transposer', 'arrow: drag in empty space: lasso · drag a note: move (⌥ duplicate, ⌘ off the grid) · edge: length · double-click: add or erase · ⌘D duplicate · ⌫ erase · ↑↓ transpose')
-                : tool === 'pencil' ? L('crayon : clic : une note · clic sur une note : l’effacer · glisser : dessiner (ou effacer) sur la même hauteur · ⌥ + glisser une note : la dupliquer', 'pencil: click: a note · click a note: erase it · drag: draw (or erase) on the same pitch · ⌥ + drag a note: duplicate')
-                  : L('pinceau : glisser : dessiner en suivant la hauteur · partir d’une note : effacer', 'brush: drag: draw following the pitch · start on a note: erase')) + L(' · B : crayon ↔ flèche · V flèche · P pinceau', ' · B: pencil ↔ arrow · V arrow · P brush')
+                : L('crayon : clic : une note · clic sur une note : l’effacer · glisser : dessiner (ou effacer) sur la même hauteur · ⌥ + glisser une note : la dupliquer', 'pencil: click: a note · click a note: erase it · drag: draw (or erase) on the same pitch · ⌥ + drag a note: duplicate')) + L(' · B : crayon ↔ flèche · V flèche', ' · B: pencil ↔ arrow · V arrow')
                 : L('lecture seule', 'read only')}
       </p>
     </div>

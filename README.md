@@ -31,7 +31,7 @@ The **demo** button runs everything against a simulated OP-Z, no device needed.
 - **Sampler**: record a browser tab, an audio input or a file on a spinning turntable you can scratch, with turntable pitch
 - **Library**: Ableton-style browser for your own sample folders, with search, filters, preview and drag & drop
 - **Screen**: live view of the OP-Z (tracks, steps, parameter locks, all sound parameters), editable in real time
-- **Piano roll**: draw, brush and select tools, scales, velocity and step length, live on the device
+- **Piano roll**: pencil and arrow tools (⌥-drag duplicates), scales, velocity and step length, live on the device
 - **Custom engine names**: shows the names of zoon and community engines and their P1/P2 knobs
 - **Sets**: save the whole slot layout and reload it later
 - **Backups**: dated backups over USB or of the full disk, with a safe restore

@@ -576,9 +576,7 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .roll-tools-seg button:disabled { opacity: .4; cursor: default; }
 .roll-grid.edit.tool-arrow { cursor: default; }
 .roll-grid.edit.tool-pencil { cursor: crosshair; }
-.roll-grid.edit.tool-brush { cursor: cell; }
 .roll-grid.edit.tool-pencil .roll-note { cursor: pointer; }
-.roll-grid.edit.tool-brush .roll-note { cursor: cell; }
 .roll-ruler > div.edit { cursor: ew-resize; }
 .roll-loop { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--ink); pointer-events: none; }
 .roll-loop::after { content: ''; position: absolute; right: -1px; bottom: 0; width: 3px; height: 12px; background: var(--ink); }
