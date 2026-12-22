@@ -233,7 +233,8 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
     const k = target?.dataset.key;
     const r0 = target?.getBoundingClientRect();
     const edge = !!r0 && e.clientX > r0.right - 6;
-    if (editable && (tool === 'pencil' || tool === 'brush') && !edge && !e.shiftKey) {
+    // ⌥ sur une note : la dupliquer en la glissant, avec n'importe quel outil (comme dans Ableton)
+    if (editable && (tool === 'pencil' || tool === 'brush') && !edge && !e.shiftKey && !(e.altKey && k)) {
       // Draw Mode : partir d'une note efface, partir du vide dessine ; le crayon garde la hauteur du départ.
       const startNote = k ? notes.find((m) => keyOf(m) === k)!.note : noteAtY(y);
       orig.current = notes;
@@ -359,7 +360,7 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
     let keep: Set<string> | undefined;
     if (d.kind === 'move') {
       const was = new Set(orig.current.map(keyOf));
-      keep = new Set(next.filter((n) => !was.has(keyOf(n)) || d.keys.includes(keyOf(n))).map(keyOf));
+      keep = new Set(next.filter((n) => !was.has(keyOf(n)) || (!d.dupe && d.keys.includes(keyOf(n)))).map(keyOf));   // une copie : seule la copie reste choisie
       if (!keep.size) keep = new Set(d.keys);
     }
     commit(next, keep);
@@ -556,8 +557,8 @@ export function PianoRoll({ project, pat, track, stepCount: count, playPos, edit
         {msg ? <strong>{msg}</strong>
           : selNotes.length === 1 ? `${drum ? `${L('touche', 'key')} ${selNotes[0]!.note - 52}` : noteName(selNotes[0]!.note)} · ${L('pas', 'step')} ${selNotes[0]!.s + 1} · ${L('vélocité', 'velocity')} ${selNotes[0]!.velocity}`
             : selNotes.length > 1 ? L(`${selNotes.length} notes sélectionnées`, `${selNotes.length} notes selected`)
-              : editable ? (tool === 'arrow' ? L('flèche : glisser dans le vide : lasso · glisser une note : déplacer (⌥ copier, ⌘ sans grille) · bord : durée · double-clic : ajouter ou effacer · ⌘D dupliquer · ⌫ effacer · ↑↓ transposer', 'arrow: drag in empty space: lasso · drag a note: move (⌥ copy, ⌘ off the grid) · edge: length · double-click: add or erase · ⌘D duplicate · ⌫ erase · ↑↓ transpose')
-                : tool === 'pencil' ? L('crayon : clic : une note · clic sur une note : l’effacer · glisser : dessiner (ou effacer) sur la même hauteur', 'pencil: click: a note · click a note: erase it · drag: draw (or erase) on the same pitch')
+              : editable ? (tool === 'arrow' ? L('flèche : glisser dans le vide : lasso · glisser une note : déplacer (⌥ copier, ⌘ sans grille) · bord : durée · double-clic : ajouter ou effacer · ⌘D dupliquer · ⌫ effacer · ↑↓ transposer', 'arrow: drag in empty space: lasso · drag a note: move (⌥ duplicate, ⌘ off the grid) · edge: length · double-click: add or erase · ⌘D duplicate · ⌫ erase · ↑↓ transpose')
+                : tool === 'pencil' ? L('crayon : clic : une note · clic sur une note : l’effacer · glisser : dessiner (ou effacer) sur la même hauteur · ⌥ + glisser une note : la dupliquer', 'pencil: click: a note · click a note: erase it · drag: draw (or erase) on the same pitch · ⌥ + drag a note: duplicate')
                   : L('pinceau : glisser : dessiner en suivant la hauteur · partir d’une note : effacer', 'brush: drag: draw following the pitch · start on a note: erase')) + L(' · B : crayon ↔ flèche · V flèche · P pinceau', ' · B: pencil ↔ arrow · V arrow · P brush')
                 : L('lecture seule', 'read only')}
       </p>
