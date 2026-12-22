@@ -95,6 +95,8 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   // Les compteurs de l'horloge vivent hors du rendu : l'abonnement est refait à chaque rendu (il lit `follow`).
   const clock = useRef({ clocks: 0, last: 0, interval: 0, at: 0, synced: false });
   const [noteAt, setNoteAt] = useState(0);
+  /** Une note ou une molette reçue de l'OP-Z : son MIDI sortant est allumé. */
+  const [heard, setHeard] = useState(false);
   // Lecture : l'état de l'OP-Z (`$03`) d'abord, l'horloge MIDI sinon.
   const playing = state?.play ? state.play.playing : transport.playing;
   playingRef.current = playing;
@@ -117,6 +119,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
     const c = clock.current;
     const on = (e: Event) => {
       const m = (e as CustomEvent<LiveMidi>).detail;
+      if (m.kind === 'note' || m.kind === 'cc') setHeard(true);
       if (m.kind === 'note') { setHits((h) => new Map(h).set(m.channel - 1, Date.now())); setNoteAt(Date.now()); }
       else if (m.kind === 'cc' && m.cc === 123) { // l'OP-Z envoie « all notes off » sur les 16 canaux à l'arrêt
         setTransport((x) => (x.playing ? { ...x, playing: false } : x));
@@ -387,6 +390,10 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
               </fieldset>
             ))}
             <p className="label">{editable ? L('Les réglages changent tout de suite sur l’OP-Z, dans le pattern en cours.', 'Settings change right away on the OP-Z, in the current pattern.') : L('Modification possible une fois le projet lu.', 'Editing becomes possible once the project is read.')}</p>
+            {!demo && state?.connected && !heard && (
+              <p className="label">{L('Les molettes de l’OP-Z ne bougent pas ici ? Allume son MIDI sortant : maintiens shift, va sur la piste module et appuie sur module, puis shift + 3 (la touche s’allume).',
+                'OP-Z knobs not moving here? Turn on its outgoing MIDI: hold shift, go to the module track and press module, then shift + 3 (the key lights up).')}</p>
+            )}
           </section>
         </div>
       )}
