@@ -28,7 +28,7 @@ describe('backups datés', () => {
     const t = new VirtualTransport(dev);
     const opz = new Opz(t, { log: () => {}, backups: new MemoryBackupStore(), confirm: () => true, clock: t.clock });
     const seen: string[] = [];
-    const r = await usbBackup(opz, (_d, _t, path) => seen.push(path));
+    const r = await usbBackup(opz, (d, _t, path) => { if (d) seen.push(path); });
     expect(r.files).toBe(12);
     expect(seen[0]).toBe(PLUGS);
     const z = unzipSync(r.zip);

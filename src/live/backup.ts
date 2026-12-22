@@ -36,15 +36,19 @@ export function makeZip(name: string, files: BackupFile[], info: Record<string, 
 }
 
 /** Backup par USB : réglages + 10 projets. `onFile` suit la progression (un appel par fichier lu). */
-export async function usbBackup(opz: Opz, onFile?: (done: number, total: number, path: string) => void): Promise<BackupResult> {
+export async function usbBackup(opz: Opz, onFile?: (done: number, total: number, path: string) => void,
+  signal?: AbortSignal): Promise<BackupResult> {
   const total = 2 + PROJECTS;
   const files: BackupFile[] = [];
+  onFile?.(0, total, L('ouverture de la session…', 'opening the session…'));
   await opz.session(async (s) => {
     for (const path of [PLUGS, SLOTS]) {
+      signal?.throwIfAborted();
       files.push({ path, data: await s.pull(path) });
       onFile?.(files.length, total, path);
     }
     for (let n = 1; n <= PROJECTS; n++) {
+      signal?.throwIfAborted();
       const path = proj.projectPath(n);
       files.push({ path, data: await s.pull(path, 2.5, 12_000_000, proj.projectFileId(n)) });
       onFile?.(files.length, total, path);

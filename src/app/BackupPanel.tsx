@@ -74,9 +74,28 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
 
   // -- backup ----------------------------------------------------------------------------------------------------
 
+  /** Le backup USB en cours : « arrêter » ou « fermer » le libère tout de suite (la lecture s'arrête au fichier suivant). */
+  const abort = useRef<AbortController | null>(null);
+  const stop = () => abort.current?.abort(new Error(L('arrêté', 'stopped')));
+
   const runUsb = () => guard('backup', async () => {
     if (!opz) return;
-    const r = await usbBackup(opz, (d, t, path) => setProgress(`lecture ${d} / ${t} : ${path}`));
+    const ac = new AbortController();
+    abort.current = ac;
+    // l'interface est libérée dès l'arrêt demandé, sans attendre la fin de la lecture en cours
+    const stopped = new Promise<never>((_, reject) => ac.signal.addEventListener('abort', () => reject(ac.signal.reason), { once: true }));
+    // sans nouvelle de l'OP-Z pendant 60 s : on arrête plutôt que d'attendre sans fin
+    let watchdog = 0;
+    const kick = () => {
+      clearTimeout(watchdog);
+      watchdog = window.setTimeout(() => ac.abort(new Error(L('l’OP-Z ne répond plus depuis 60 s (débranche-le et rebranche-le, ferme l’app de TE et zoon, puis réessaie)',
+        'the OP-Z hasn’t answered for 60 s (unplug and replug it, close the TE app and zoon, then try again)'))), 60_000);
+    };
+    kick();
+    const r = await Promise.race([
+      usbBackup(opz, (d, t, path) => { kick(); setProgress(L(`lecture ${d} / ${t} : ${path}`, `reading ${d} / ${t}: ${path}`)); }, ac.signal),
+      stopped,
+    ]).finally(() => { clearTimeout(watchdog); abort.current = null; });
     await keep(r, 'usb');
     setMessage({ kind: 'ok', text: L(`${r.name}.zip : réglages et 10 projets (${size(r.zip.length)}).`, `${r.name}.zip: settings and 10 projects (${size(r.zip.length)}).`) });
   });
@@ -218,7 +237,8 @@ export function BackupPanel({ opz, busy, setBusy, onClose, onChanged, onResend }
       <div className="sheet wide">
         <div className="row">
           <h2 id="backup-title" style={{ marginRight: 'auto' }}>backup</h2>
-          <button type="button" className="btn" onClick={onClose} disabled={busy}>{L('fermer', 'close')}</button>
+          {busy && abort.current && <button type="button" className="btn" onClick={stop}>{L('arrêter', 'stop')}</button>}
+          <button type="button" className="btn" onClick={() => { stop(); onClose(); }} disabled={busy && !abort.current}>{L('fermer', 'close')}</button>
         </div>
 
         <div className="backup-options">
