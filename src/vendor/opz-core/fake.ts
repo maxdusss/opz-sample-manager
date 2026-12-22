@@ -275,6 +275,7 @@ export class FakeOpz implements Transport {
       case 0x09:
       case 0x0a: return this.onBankIn(f.messageId === 0x0a, f.payload);
       case 0x0b: return this.on0b(f.payload);
+      case 0x03: if (f.payload.length === 2) this.devicePlay((f.payload[1]! & 0x10) !== 0, f.payload[1]! & 0x0f); return;
       case 0x0e: return this.on0e(f.payload);
       case 0x51: return this.on51(f.payload);
       case 0x52: return this.on52(f.payload);

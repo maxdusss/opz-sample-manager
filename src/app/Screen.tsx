@@ -206,6 +206,9 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
     } catch { /* port fermé */ }
   };
 
+  /** Une piste cliquée : choisie ici et sur l'OP-Z. */
+  const pick = (t: number) => { setSel(t); void session.current?.selectTrack(t); };
+
   const askWrite = () => {
     if (writeOn) { setWriteOn(false); return; }
     if (localStorage.getItem('samplez-roll-ok') === '1') setWriteOn(true); else setAsking(true);
@@ -273,7 +276,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
               return (
                 <li key={t}>
                   <button type="button" className={`screen-track ${t === sel ? 'sel' : ''} ${project.muted(pat, t) ? 'muted' : ''}`}
-                    aria-pressed={t === sel} onClick={() => setSel(t)}>
+                    aria-pressed={t === sel} onClick={() => pick(t)}>
                     <span className={`led ${lit ? 'on' : ''}`} aria-hidden="true" />
                     <span className="name">{label}</span>
                     <span className="plug" title={plugTitle(tr.plug)}>{t < 12 ? plugName(tr.plug) : ''}</span>
@@ -339,7 +342,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
               {TRACK_LABELS.slice(0, 11).map((label, t) => {
                 const n = Math.max(1, Math.min(16, project.track(pat, t).step_count || 16));
                 return (
-                  <button key={t} type="button" className={`ov-row ${t === sel ? 'sel' : ''}`} onClick={() => setSel(t)} aria-label={label}>
+                  <button key={t} type="button" className={`ov-row ${t === sel ? 'sel' : ''}`} onClick={() => pick(t)} aria-label={label}>
                     <span className="ov-name">{label}</span>
                     {Array.from({ length: 16 }, (_, s) => (
                       <span key={s} className={`ov ${s >= n ? 'off' : ''} ${project.notes(pat, t, s).length ? 'on' : ''} ${s === stepOf(t, n, stepMultiplier(project.track(pat, t).step_length)) ? 'now' : ''}`} />

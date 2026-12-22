@@ -210,6 +210,20 @@ export class ScreenSession {
   }
 
   /** Change le son d'une piste dans le pattern actif. */
+  /** La dernière `$03` reçue (octave de la piste active, piste et lecture), renvoyée avec une autre piste. */
+  private playRaw: Uint8Array | null = null;
+
+  /** Rend `track` active sur l'OP-Z, comme l'app de TE : une `$03` de la réplique (son octave et la lecture gardés). */
+  async selectTrack(track: number) {
+    if (track < 0 || track > 15 || !this.state.connected) return;
+    const raw = this.playRaw ?? Uint8Array.of(0, this.playing ? 0x10 : 0);
+    if ((raw[1]! & 0x0f) === track) return;
+    const next = Uint8Array.of(raw[0]!, (raw[1]! & 0xf0) | track);
+    this.playRaw = next;
+    await this.t.send(frame(0x03, next));
+    this.emit({ play: { playing: (next[1]! & 0x10) !== 0, track } });
+  }
+
   async setSound(track: number, values: readonly number[]) {
     await this.t.send(soundFrame(track, values));
   }
@@ -273,6 +287,7 @@ export class ScreenSession {
         }
         case 0x03:
           if (f.payload.length === 2) {
+            this.playRaw = f.payload.slice();
             const play = { playing: (f.payload[1]! & 0x10) !== 0, track: f.payload[1]! & 0x0f };
             if (play.playing !== this.state.play?.playing || play.track !== this.state.play?.track) {
               this.playing = play.playing;
