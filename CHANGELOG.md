@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.2 (public beta)
+## v0.2 (private beta)
 
 ### New
 - **Engine presets that stay.** Backup → "engine presets" writes the presets of the opz-synths engines into the OP-Z's own user preset store (content mode), so a restart no longer wipes them. Presets you stored by hand are kept, the old file is downloaded first and the new one is read back.
@@ -22,6 +22,6 @@
 ### Not yet tested on an OP-Z
 The engine presets, the automation lane, the oscilloscope and the clockless playhead: feedback welcome in the [issues](https://github.com/maxdusss/opz-sample-manager/issues).
 
-## v0.1 (public beta)
+## v0.1 (private beta)
 
-First public beta: direct USB sending, push to OP-Z, kit builder, slicer, AI stem separation, synth sample editor, sampler, library, live screen with piano roll, sets and backups. See the [release notes](https://github.com/maxdusss/opz-sample-manager/releases).
+First beta: direct USB sending, push to OP-Z, kit builder, slicer, AI stem separation, synth sample editor, sampler, library, live screen with piano roll, sets and backups. See the [release notes](https://github.com/maxdusss/opz-sample-manager/releases).
