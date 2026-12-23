@@ -1,0 +1,27 @@
+# Changelog
+
+## Unreleased (since v0.1)
+
+### New
+- **Engine presets that stay.** Backup → "engine presets" writes the presets of the opz-synths engines into the OP-Z's own user preset store (content mode), so a restart no longer wipes them. Presets you stored by hand are kept, the old file is downloaded first and the new one is read back.
+- **Automation in the piano roll.** A lane under velocity sets one value per step (the OP-Z's parameter locks) for any sound parameter: filter, resonance, P1/P2 (named after the engine's knobs), envelope, pan… Drag to draw, ⌥-drag or right-click to erase, "clear" empties the lane.
+- **Oscilloscope.** Top right of the screen tab: the OP-Z's audio output, live (Chrome asks for the microphone the first time).
+- **Pick a track from chumz.** Clicking a track in the screen tab selects it on the OP-Z too.
+- **Progress bar** for backups.
+
+### Better
+- **No more MIDI needed.** Knob moves on the OP-Z show up live without turning on its outgoing MIDI, and the playhead follows the project's tempo when there is no MIDI clock. The tempo is shown too.
+- **⌥-drag duplicates a note** with every tool, not just the arrow; only the copy stays selected.
+- **USB backup**: a stop button, the window can always be closed, and it gives up with a clear message after 60 s without an answer from the OP-Z.
+- The engine catalog knows the latest zoon and community engines.
+
+### Removed
+- The brush tool in the piano roll (pencil and arrow remain).
+- The "outgoing MIDI" and "MIDI clock" hints, no longer needed.
+
+### Not yet tested on an OP-Z
+The engine presets, the automation lane, the oscilloscope and the clockless playhead: feedback welcome in the [issues](https://github.com/maxdusss/opz-sample-manager/issues).
+
+## v0.1 (public beta)
+
+First public beta: direct USB sending, push to OP-Z, kit builder, slicer, AI stem separation, synth sample editor, sampler, library, live screen with piano roll, sets and backups. See the [release notes](https://github.com/maxdusss/opz-sample-manager/releases).
