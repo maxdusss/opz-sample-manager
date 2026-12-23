@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (since v0.1)
+## v0.2 (public beta)
 
 ### New
 - **Engine presets that stay.** Backup → "engine presets" writes the presets of the opz-synths engines into the OP-Z's own user preset store (content mode), so a restart no longer wipes them. Presets you stored by hand are kept, the old file is downloaded first and the new one is read back.
