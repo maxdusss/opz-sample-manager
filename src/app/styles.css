@@ -636,3 +636,37 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .backup-bar.busy::after { content: ''; position: absolute; top: 0; bottom: 0; width: 25%; background: var(--ink); opacity: 0.5;
   animation: backup-slide 1.1s linear infinite; }
 @keyframes backup-slide { from { left: -25%; } to { left: 100%; } }
+
+/* -- tape ------------------------------------------------------------------------------------------------------ */
+.tape { --tape-ctl: 348px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.tape-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+.tape-head h2 { margin: 0; }
+.tape-deck { display: flex; align-items: center; gap: 14px; }
+.tape-reel { width: 54px; height: 54px; color: var(--ink); }
+.tape-time strong { font-family: 'Barlow Condensed', sans-serif; font-size: 30px; font-variant-numeric: tabular-nums; }
+.tape-transport .btn { min-width: 44px; font-size: 18px; }
+.tape-rec { color: #d01010; }
+.tape-rec.on { background: #d01010; color: #fff; border-color: #d01010; animation: tape-blink 1s steps(2) infinite; }
+@keyframes tape-blink { 50% { opacity: 0.6; } }
+.tape-input { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.tape-input .warn { border-bottom: 1px dashed var(--ink); }
+.tape-meter { width: 120px; height: 8px; border: 1px solid var(--ink); position: relative; }
+.tape-meter > span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); }
+.tape-meter > span.clip { background: #d01010; }
+.tape-lanes { position: relative; display: flex; flex-direction: column; border-top: 1px solid var(--ink); }
+.tape-ruler { position: relative; height: 18px; margin-left: var(--tape-ctl); font-size: 11px; }
+.tape-ruler span { position: absolute; top: 0; height: 18px; border-left: 1px solid #c8c8c8; padding-left: 3px; white-space: nowrap; }
+.tape-ruler span.major { border-left-color: var(--ink); }
+.tape-zoom { gap: 4px; }
+.tape-lane { display: grid; grid-template-columns: var(--tape-ctl) minmax(0, 1fr); align-items: center; border-bottom: 1px solid #d8d8d8; height: 38px; }
+.tape-lane.armed { background: #f4f4f4; }
+.tape-ctl { display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 0; }
+.tape-ctl input[type=range] { width: 64px; }
+.tape-ctl input.tape-pan { width: 46px; }
+.tape-num { width: 20px; font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 16px; text-align: right; }
+.tape-arm { color: #d01010; }
+.tape-arm.on { background: #d01010; color: #fff; border-color: #d01010; }
+.tape-wave { width: 100%; height: 34px; display: block; color: var(--ink); cursor: text; }
+.tape-playhead { position: absolute; top: 0; bottom: 0; width: 2px; z-index: 2; background: #d01010; pointer-events: none; }
+.tape-foot { gap: 12px; flex-wrap: wrap; align-items: center; }
+.tape-help { flex-basis: 100%; }

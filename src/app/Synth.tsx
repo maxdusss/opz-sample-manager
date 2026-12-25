@@ -221,7 +221,7 @@ export function Synth({ active, connected, busy, targets, onStage, incoming, inc
   function stopAll() {
     for (const s of voices.current.values()) { try { s.stop(); } catch { /* fini */ } }
     voices.current.clear();
-    setHeld(new Set());
+    setHeld((h) => (h.size ? new Set() : h)); // pas de rendu pour rien (sinon une boucle quand l’onglet est caché)
   }
 
   useEffect(() => onStopAudio(() => stopAll()), []);

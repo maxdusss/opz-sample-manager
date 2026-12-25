@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Tape } from './Tape';
 import { SUPPORT_URL } from './support';
 import { L, getLang, locale, plural, setLang, subscribeLang } from '../i18n';
 import { droppedFiles } from '../library/drag';
@@ -45,7 +46,7 @@ interface Ask { summary: string; warnings: string[]; notes: string[]; resolve: (
 export function App() {
   const lang = useSyncExternalStore(subscribeLang, getLang);
   const [conn, setConn] = useState<Conn>('off');
-  const [tab, setTab] = useState<'appareil' | 'écran' | 'kits' | 'sampler' | 'synth' | 'bibliothèque'>('appareil');
+  const [tab, setTab] = useState<'appareil' | 'écran' | 'kits' | 'sampler' | 'synth' | 'bibliothèque' | 'tape'>('appareil');
   const [kitSlice, setKitSlice] = useState<{ name: string; x: Int16Array; nonce: number } | null>(null);
   const [synthIn, setSynthIn] = useState<{ name: string; x: Int16Array; nonce: number } | null>(null);
   const [synthFile, setSynthFile] = useState<{ file: File; nonce: number } | null>(null);
@@ -305,6 +306,7 @@ export function App() {
           <button type="button" className="tab" aria-current={tab === 'synth' ? 'page' : undefined} onClick={() => setTab('synth')}>synth</button>
           <button type="button" className="tab" aria-current={tab === 'bibliothèque' ? 'page' : undefined} onClick={() => setTab('bibliothèque')}>{L('bibliothèque', 'library')}</button>
           <button type="button" className="tab" aria-current={tab === 'sampler' ? 'page' : undefined} onClick={() => setTab('sampler')}>sampler</button>
+          <button type="button" className="tab" aria-current={tab === 'tape' ? 'page' : undefined} onClick={() => setTab('tape')}>tape</button>
           {tab !== 'bibliothèque' && (
             <button type="button" className="chip browser-toggle" aria-pressed={browser} onClick={() => setBrowser((b) => !b)}
               title={L('Afficher la bibliothèque à gauche', 'Show the library on the left')}>{L('navigateur', 'browser')}</button>
@@ -351,6 +353,9 @@ export function App() {
             onToSynth={(name, x) => { setSynthIn({ name, x, nonce: Date.now() }); setTab('synth'); }} />
         </div>
       )}
+      <div className="layout" hidden={tab !== 'tape'}>
+        <Tape active={tab === 'tape'} />
+      </div>
       {tab === 'écran' && (
         <div className="layout">
           <Screen active={tab === 'écran'} port={conn === 'live' || conn === 'demo' ? port.current : null} plugs={plugs}
