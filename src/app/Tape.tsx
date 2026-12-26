@@ -8,17 +8,97 @@ import { PEAKS, SECONDS, TRACKS, TapeEngine } from './tape/engine';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
-function Reel({ angle }: { angle: number }) {
+/** Une bobine : sa galette de bande (rayon selon ce qu'elle porte) et son moyeu à trois branches qui tourne. */
+function Reel({ cx, cy, pack, angle }: { cx: number; cy: number; pack: number; angle: number }) {
   return (
-    <svg className="tape-reel" viewBox="-50 -50 100 100" aria-hidden="true">
-      <circle r="46" fill="none" stroke="currentColor" strokeWidth="2" />
-      <g transform={`rotate(${angle})`}>
-        {[0, 120, 240].map((a) => <rect key={a} x="-4" y="-40" width="8" height="24" transform={`rotate(${a})`} fill="currentColor" />)}
+    <g>
+      <circle cx={cx} cy={cy} r={86} className="deck-flange" />
+      <circle cx={cx} cy={cy} r={pack} className="deck-pack" />
+      <g transform={`rotate(${angle} ${cx} ${cy})`}>
+        {[0, 120, 240].map((a) => (
+          <line key={a} x1={cx} y1={cy - 30} x2={cx} y2={cy - 74} transform={`rotate(${a} ${cx} ${cy})`} className="deck-spoke" />
+        ))}
+        {[60, 180, 300].map((a) => <rect key={a} x={cx - 3} y={cy - 27} width={6} height={9} transform={`rotate(${a} ${cx} ${cy})`} className="deck-fill" />)}
       </g>
-      <circle r="9" fill="none" stroke="currentColor" strokeWidth="2" />
+      <circle cx={cx} cy={cy} r={22} className="deck-line" />
+      <circle cx={cx} cy={cy} r={11} className="deck-line" />
+      <circle cx={cx} cy={cy} r={3} className="deck-fill" />
+    </g>
+  );
+}
+
+/** Le point où une droite partant de (px, py) touche le cercle (cx, cy, r) ; `side` choisit l'une des deux tangentes. */
+function tangent(px: number, py: number, cx: number, cy: number, r: number, side: 1 | -1): [number, number] {
+  const dx = cx - px, dy = cy - py, d = Math.hypot(dx, dy);
+  const a = Math.atan2(dy, dx), b = Math.asin(Math.min(1, r / d)) * side;
+  const t = Math.sqrt(Math.max(0, d * d - r * r));
+  return [px + t * Math.cos(a + b), py + t * Math.sin(a + b)];
+}
+
+const pad = (n: number) => String(Math.floor(n)).padStart(2, '0');
+
+/** Le magnéto dessiné : deux bobines, la bande qui passe par les galets et la tête, le compteur et le niveau. */
+function Deck({ pos, state, level, armed, recorded }: { pos: number; state: string; level: number; armed: number[]; recorded: number }) {
+  const W = 640, H = 330;
+  const LR = { x: 165, y: 112 }, RR = { x: 475, y: 112 };
+  // la galette : pleine à gauche au début de la bande, pleine à droite à la fin
+  const f = pos / SECONDS, rmin = 30, rmax = 80;
+  const rl = Math.sqrt(rmin * rmin + (rmax * rmax - rmin * rmin) * (1 - f));
+  const rr = Math.sqrt(rmin * rmin + (rmax * rmax - rmin * rmin) * f);
+  // une bobine tourne d'autant plus vite que sa galette est petite (la bande défile à vitesse constante)
+  const turns = (r: number) => (pos * 38) / r * (180 / Math.PI);
+  const g1 = { x: 222, y: 236 }, g2 = { x: 268, y: 248 }, head = { x: 320, y: 252 }, g3 = { x: 372, y: 248 }, g4 = { x: 418, y: 236 };
+  const [tlx, tly] = tangent(g1.x - 9, g1.y, LR.x, LR.y, rl, 1);
+  const [trx, try_] = tangent(g4.x + 9, g4.y, RR.x, RR.y, rr, -1);
+  const cs = Math.floor((pos * 100) % 100);
+  const rec = state === 'rec';
+  return (
+    <svg className="tape-deck" viewBox={`0 0 ${W} ${H}`} role="img"
+      aria-label={`tape ${pad(pos / 60)}:${pad(pos % 60)}${rec ? ' ●' : ''}`}>
+      {/* le compteur */}
+      <text x={W / 2} y={42} className="deck-time" textAnchor="middle">{pad(pos / 60)}:{pad(pos % 60)}:{pad(cs)}</text>
+      {/* les pistes armées */}
+      <g>
+        {[0, 1, 2, 3].map((t) => (
+          <g key={t} transform={`translate(${24 + t * 30} 12)`}>
+            <rect width={24} height={24} className={armed.includes(t) ? 'deck-box on' : 'deck-box'} />
+            <text x={12} y={18} textAnchor="middle" className={armed.includes(t) ? 'deck-num on' : 'deck-num'}>{t + 1}</text>
+          </g>
+        ))}
+      </g>
+      {/* le niveau d'entrée, à droite */}
+      <g transform={`translate(${W - 26} 20)`}>
+        <circle cx={6} cy={0} r={6} className={rec ? 'deck-rec on' : 'deck-rec'} />
+        <line x1={6} y1={14} x2={6} y2={246} className="deck-line thin" />
+        <rect x={2} y={246 - Math.min(1, level) * 232} width={8} height={Math.min(1, level) * 232} className={level > 0.98 ? 'deck-clip' : 'deck-fill'} />
+      </g>
+      <g transform="translate(0 24)">
+      <Reel cx={LR.x} cy={LR.y} pack={rl} angle={-turns(rl)} />
+      <Reel cx={RR.x} cy={RR.y} pack={rr} angle={-turns(rr)} />
+      {/* le chemin de la bande */}
+      <polyline className="deck-tape" points={`${tlx},${tly} ${g1.x - 9},${g1.y} ${g2.x},${g2.y + 11} ${head.x},${head.y + 12} ${g3.x},${g3.y + 11} ${g4.x + 9},${g4.y} ${trx},${try_}`} />
+      {[g1, g4].map((g, i) => <circle key={i} cx={g.x} cy={g.y} r={9} className="deck-roller" />)}
+      {[g2, g3].map((g, i) => (
+        <g key={i} transform={`rotate(${-turns(11)} ${g.x} ${g.y})`}>
+          <circle cx={g.x} cy={g.y} r={11} className="deck-roller" />
+          <line x1={g.x - 7} y1={g.y} x2={g.x + 7} y2={g.y} className="deck-line" />
+        </g>
+      ))}
+      {/* la tête */}
+      <rect x={head.x - 13} y={head.y - 14} width={26} height={26} className={rec ? 'deck-head rec' : 'deck-head'} />
+      <line x1={head.x} y1={head.y - 6} x2={head.x} y2={head.y + 8} className="deck-line" />
+      </g>
+      {/* toute la bande : 5 minutes, ce qui est enregistré, la position */}
+      <g transform="translate(24 314)">
+        <line x1={0} y1={0} x2={W - 48} y2={0} className="deck-line thin" />
+        <line x1={0} y1={0} x2={((W - 48) * recorded) / SECONDS} y2={0} className="deck-line" />
+        {[0, 1, 2, 3, 4, 5].map((m) => <line key={m} x1={((W - 48) * m) / 5} y1={-6} x2={((W - 48) * m) / 5} y2={0} className="deck-line thin" />)}
+        <circle cx={((W - 48) * pos) / SECONDS} cy={0} r={4} className={rec ? 'deck-rec on' : 'deck-fill'} />
+      </g>
     </svg>
   );
 }
+
 
 /** La forme d'onde d'une piste dans la fenêtre visible [start, start + span] (secondes). */
 function Lane({ peaks, version, start, span, onSeek }: { peaks: Float32Array; version: number; start: number; span: number; onSeek: (s: number) => void }) {
@@ -131,22 +211,13 @@ export function Tape({ active }: { active: boolean }) {
   if (viewStart.current > SECONDS - span) viewStart.current = Math.max(0, SECONDS - span);
   const v0 = viewStart.current;
   const tick = span >= 300 ? 30 : span >= 60 ? 5 : 1;
-  const angle = (pos * 120) % 360;
   const used = engine.end();
   const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
 
   return (
     <section className="tape" aria-label="tape">
       <div className="tape-head">
-        <h2>tape</h2>
-        <div className="tape-deck">
-          <Reel angle={angle} />
-          <div className="tape-time" aria-live="off">
-            <strong>{fmt(pos)}</strong>
-            <span className="label"> / {fmt(SECONDS)}</span>
-          </div>
-          <Reel angle={angle * 0.8} />
-        </div>
+        <Deck pos={pos} state={engine.state} level={engine.inputOpen ? engine.level : 0} armed={[...engine.armed]} recorded={used} />
         <div className="row tape-transport">
           <button type="button" className="btn" onClick={() => engine.rewind()} aria-label={L('Rembobiner', 'Rewind')} title={L('rembobiner', 'rewind')}>⏮</button>
           <button type="button" className={`btn ${engine.state === 'play' ? 'primary' : ''}`} onClick={playStop}
