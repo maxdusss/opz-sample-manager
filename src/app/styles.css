@@ -695,3 +695,5 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .tape-ghost { position: absolute; top: 2px; bottom: 2px; border: 2px dashed var(--ink); pointer-events: none; }
 .tape-ghost.dupe { border-color: #d01010; }
 .tape-lanes { touch-action: none; user-select: none; }
+.tape-grid { gap: 4px; align-items: center; margin-left: 12px; }
+.tape-bpm { width: 62px; margin-left: 6px; }

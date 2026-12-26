@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { setOpzTempo } from '../live/optempo';
 import { Scope } from './Scope';
 import { type Doc, project as proj } from '../vendor/opz-core/index.ts';
 import { CC_PARAMS, ScreenSession, type ScreenState, type SharedPort, ccToByte } from '../live/screen';
@@ -111,6 +112,7 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   const playAt = useRef(0);
   useEffect(() => { if (playing) playAt.current = performance.now(); }, [playing]);
   const bpm = transport.bpm || state?.tempo || 0;
+  useEffect(() => { if (bpm) setOpzTempo(bpm); }, [bpm]);
   const midiClock = !!clock.current.at && Date.now() - clock.current.at < 1000;
   const stepOf = (t: number, n: number, m: number) => {
     if (!playing || !m) return -1;

@@ -2,6 +2,7 @@
 // audio de l'OP-Z. Le moteur est dans tape/engine.ts.
 //   espace : lecture / arrêt · R : enregistrer · clic sur la bande : y placer la tête
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getOpzTempo, subscribeOpzTempo } from '../live/optempo';
 import { L } from '../i18n';
 import { download } from './backups';
 import { PEAKS, SECONDS, TRACKS, TapeEngine } from './tape/engine';
@@ -101,7 +102,7 @@ function Deck({ pos, state, level, armed, recorded }: { pos: number; state: stri
 
 
 /** La forme d'onde d'une piste dans la fenêtre visible [start, start + span] (secondes). */
-function Lane({ peaks, version, start, span }: { peaks: Float32Array; version: number; start: number; span: number }) {
+function Lane({ peaks, version, start, span, grid }: { peaks: Float32Array; version: number; start: number; span: number; grid: Grid | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;
@@ -112,6 +113,16 @@ function Lane({ peaks, version, start, span }: { peaks: Float32Array; version: n
     if (c.height !== h) c.height = h;
     const g = c.getContext('2d')!;
     g.clearRect(0, 0, w, h);
+    if (grid) {
+      // Lignes de grille : les temps en pâle, les mesures plus foncées ; on saute les lignes trop serrées.
+      const px = (sec: number) => ((sec - start) / span) * w;
+      const pxStep = (grid.step / span) * w, pxBar = (grid.bar / span) * w;
+      for (const [step, color, min] of [[grid.step, '#ececec', 5 * dpr], [grid.bar, '#c4c4c4', 3 * dpr]] as const) {
+        if ((step === grid.step ? pxStep : pxBar) < min) continue;
+        g.fillStyle = color;
+        for (let k = Math.ceil(start / step); k * step <= start + span; k++) g.fillRect(Math.round(px(k * step)), 0, 1, h);
+      }
+    }
     g.fillStyle = getComputedStyle(c).color;
     const a = start * PEAKS, per = (span * PEAKS) / w;
     for (let x = 0; x < w; x++) {
@@ -120,16 +131,22 @@ function Lane({ peaks, version, start, span }: { peaks: Float32Array; version: n
       for (let i = i0; i < i1 && i < peaks.length; i++) if (peaks[i]! > m) m = peaks[i]!;
       if (m > 0.002) { const y = Math.max(1, m * h); g.fillRect(x, (h - y) / 2, 1, y); }
     }
-  }, [peaks, version, start, span]);
+  }, [peaks, version, start, span, grid?.step, grid?.bar]);
   return <canvas ref={ref} className="tape-wave" />;
 }
+
+/** La grille de calage : un pas et une mesure, en secondes. */
+interface Grid { step: number; bar: number }
+const GRIDS = ['off', 'bar', '1/4', '1/8', '1/16'] as const;
+type GridName = (typeof GRIDS)[number];
+const BEATS = { off: 0, bar: 4, '1/4': 1, '1/8': 0.5, '1/16': 0.25 } as const;
 
 /** Une sélection : des pistes (t0 à t1) sur un intervalle de temps (s0 à s1, en secondes). */
 interface Sel { t0: number; t1: number; s0: number; s1: number }
 interface Clip { from: number; data: Int16Array[]; frames: number }
 type Drag =
   | { kind: 'select'; t: number; s: number; x: number; y: number; moved: boolean }
-  | { kind: 'move'; t: number; s: number; x: number; y: number; moved: boolean; dupe: boolean; dt: number; ds: number };
+  | { kind: 'move'; t: number; s: number; raw?: number; x: number; y: number; moved: boolean; dupe: boolean; dt: number; ds: number };
 
 const SPANS = [300, 60, 20] as const;
 
@@ -142,6 +159,21 @@ export function Tape({ active }: { active: boolean }) {
   /** La fenêtre visible : sa durée (5 min, 1 min, 20 s) et son début, qui suit la tête. */
   const [span, setSpan] = useState<number>(60);
   const viewStart = useRef(0);
+  const [bpm, setBpm] = useState(() => Number(localStorage.getItem('samplez-tape-bpm')) || getOpzTempo() || 120);
+  const [followOpz, setFollowOpz] = useState(() => localStorage.getItem('samplez-tape-bpm-manual') !== '1');
+  const [opzTempo, setOpzTempoState] = useState(getOpzTempo);
+  useEffect(() => subscribeOpzTempo(() => setOpzTempoState(getOpzTempo())), []);
+  useEffect(() => { if (followOpz && opzTempo) setBpm(opzTempo); }, [followOpz, opzTempo]);
+  useEffect(() => { localStorage.setItem('samplez-tape-bpm', String(bpm)); }, [bpm]);
+  useEffect(() => { localStorage.setItem('samplez-tape-bpm-manual', followOpz ? '0' : '1'); }, [followOpz]);
+  const [gridName, setGridName] = useState<GridName>(() => (GRIDS as readonly string[]).includes(localStorage.getItem('samplez-tape-grid') ?? '') ? localStorage.getItem('samplez-tape-grid') as GridName : '1/4');
+  useEffect(() => { localStorage.setItem('samplez-tape-grid', gridName); }, [gridName]);
+  const beat = 60 / bpm;
+  const grid: Grid | null = gridName === 'off' ? null : { step: beat * BEATS[gridName], bar: beat * 4 };
+  /** Cale un temps (secondes) sur la grille ; Maj enfoncée ou grille éteinte : pas de calage. */
+  const snap = (sec: number, free?: boolean) => (grid && !free ? Math.max(0, Math.min(SECONDS, Math.round(sec / grid.step) * grid.step)) : sec);
+  /** Mesure.temps (comptés depuis 1) d'un temps en secondes. */
+  const bars = (sec: number) => { const b = sec / beat; return `${Math.floor(b / 4) + 1}.${Math.floor(b % 4) + 1}`; };
   const [sel, setSel] = useState<Sel | null>(null);
   const [clip, setClip] = useState<Clip | null>(null);
   const [focus, setFocus] = useState(0);
@@ -224,10 +256,10 @@ export function Tape({ active }: { active: boolean }) {
   }, [engine]);
   const paste = useCallback(() => {
     if (!engine || !clip) return;
-    const at = engine.position();
+    const at = snap(engine.position());
     place(clip, sel?.t0 ?? focus, at);
     engine.seek(Math.min(SECONDS, at + clip.frames / engine.rate));
-  }, [engine, clip, sel, focus, place]);
+  }, [engine, clip, sel, focus, place, snap]);
   const duplicate = useCallback(() => {
     const c = copy();
     if (c && sel) place(c, sel.t0, sel.s1);
@@ -248,6 +280,7 @@ export function Tape({ active }: { active: boolean }) {
       else if (mod || e.altKey) return;
       else if (e.key === 'Backspace' || e.key === 'Delete') { if (sel) { e.preventDefault(); erase(); } }
       else if (e.key === 'Escape') setSel(null);
+      else if (k === 'g') { e.preventDefault(); setGridName((g) => (g === 'off' ? (localStorage.getItem('samplez-tape-grid-last') as GridName) || '1/4' : (localStorage.setItem('samplez-tape-grid-last', g), 'off'))); }
       else if (e.code === 'Space') { e.preventDefault(); playStop(); }
       else if (k === 'r') { e.preventDefault(); record(); }
     };
@@ -278,17 +311,17 @@ export function Tape({ active }: { active: boolean }) {
     const r0 = waves[0]!.getBoundingClientRect();
     let t = waves.findIndex((w) => { const r = w.getBoundingClientRect(); return e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2; });
     if (t < 0) t = e.clientY < r0.top ? 0 : TRACKS - 1;
-    const s = Math.max(0, Math.min(SECONDS, v0 + ((e.clientX - r0.left) / r0.width) * span));
-    return { t, s, dsPerPx: span / r0.width };
+    const raw = Math.max(0, Math.min(SECONDS, v0 + ((e.clientX - r0.left) / r0.width) * span));
+    return { t, s: snap(raw, e.shiftKey), raw };
   };
   const inSel = (t: number, s: number) => !!sel && t >= sel.t0 && t <= sel.t1 && s >= sel.s0 && s <= sel.s1;
   const down = (e: React.PointerEvent) => {
     if (e.button !== 0 || !(e.target as HTMLElement).closest('.tape-wave')) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const { t, s } = where(e);
-    drag.current = inSel(t, s) && engine.state !== 'rec'
-      ? { kind: 'move', t, s, x: e.clientX, y: e.clientY, moved: false, dupe: e.altKey, dt: 0, ds: 0 }
+    const { t, s, raw } = where(e);
+    drag.current = inSel(t, raw) && engine.state !== 'rec'
+      ? { kind: 'move', t, s, raw, x: e.clientX, y: e.clientY, moved: false, dupe: e.altKey, dt: 0, ds: 0 }
       : { kind: 'select', t, s, x: e.clientX, y: e.clientY, moved: false };
   };
   const move = (e: React.PointerEvent) => {
@@ -302,7 +335,9 @@ export function Tape({ active }: { active: boolean }) {
     } else if (sel) {
       d.dupe = e.altKey;
       d.dt = Math.max(-sel.t0, Math.min(TRACKS - 1 - sel.t0, t - d.t));
-      d.ds = Math.max(-sel.s0, Math.min(SECONDS - sel.s1, s - d.s));
+      const { raw } = where(e);
+      const rawDs = raw - (d.raw ?? d.s);
+      d.ds = Math.max(-sel.s0, Math.min(SECONDS - sel.s1, snap(sel.s0 + rawDs, e.shiftKey) - sel.s0));
       setGhost({ dt: d.dt, ds: d.ds, dupe: d.dupe });
     }
   };
@@ -311,7 +346,7 @@ export function Tape({ active }: { active: boolean }) {
     drag.current = null;
     setGhost(null);
     if (!d) return;
-    if (!d.moved) { const { t, s } = where(e); setFocus(t); if (!inSel(t, s)) setSel(null); engine.seek(s); return; }
+    if (!d.moved) { const { t, s, raw } = where(e); setFocus(t); if (!inSel(t, raw)) setSel(null); engine.seek(s); return; }
     if (d.kind === 'move' && sel && (d.dt || d.ds)) {
       const f0 = frames(sel.s0), n = frames(sel.s1) - f0;
       const c: Clip = { from: sel.t0, frames: n, data: [] };
@@ -358,16 +393,39 @@ export function Tape({ active }: { active: boolean }) {
         <button type="button" className="btn small" disabled={!clip} onClick={paste} title="⌘V">{L('coller', 'paste')}</button>
         <button type="button" className="btn small" disabled={!sel} onClick={duplicate} title="⌘D">{L('dupliquer', 'duplicate')}</button>
         <button type="button" className="btn small ghost" disabled={!sel} onClick={erase} title="⌫">{L('effacer', 'delete')}</button>
+        <span className="row tape-grid" role="group" aria-label={L('Grille', 'Grid')}>
+          <span className="label">{L('grille', 'grid')}</span>
+          {GRIDS.map((g) => <button key={g} type="button" className={`chip ${gridName === g ? 'on' : ''}`} aria-pressed={gridName === g} onClick={() => setGridName(g)}
+            title={g === 'off' ? L('G : grille on/off · Maj : glisser sans calage', 'G: grid on/off · Shift: drag without snapping') : undefined}>
+            {g === 'off' ? L('libre', 'off') : g === 'bar' ? L('mesure', 'bar') : g}</button>)}
+          <input type="number" className="tape-bpm" min={40} max={240} step={0.1} value={bpm} aria-label="BPM"
+            onChange={(e) => { const v = Number(e.target.value); if (v >= 20 && v <= 300) { setBpm(v); setFollowOpz(false); } }} />
+          <span className="label">bpm</span>
+          <button type="button" className={`chip ${followOpz ? 'on' : ''}`} aria-pressed={followOpz} disabled={!opzTempo && !followOpz}
+            onClick={() => setFollowOpz(!followOpz)} title={opzTempo ? L(`tempo de l’OP-Z : ${opzTempo}`, `OP-Z tempo: ${opzTempo}`) : L('branche l’OP-Z pour lire son tempo', 'connect the OP-Z to read its tempo')}>
+            {L('= OP-Z', '= OP-Z')}</button>
+        </span>
         <span className="label">
-          {sel ? L(`sélection : piste${sel.t1 > sel.t0 ? `s ${sel.t0 + 1}–${sel.t1 + 1}` : ` ${sel.t0 + 1}`}, ${fmt(sel.s0)} → ${fmt(sel.s1)} (${(sel.s1 - sel.s0).toFixed(2)} s)`,
-            `selection: track${sel.t1 > sel.t0 ? `s ${sel.t0 + 1}–${sel.t1 + 1}` : ` ${sel.t0 + 1}`}, ${fmt(sel.s0)} → ${fmt(sel.s1)} (${(sel.s1 - sel.s0).toFixed(2)} s)`)
+          {sel ? (() => {
+            const tr = sel.t1 > sel.t0 ? `s ${sel.t0 + 1}–${sel.t1 + 1}` : ` ${sel.t0 + 1}`;
+            const at = grid ? `${bars(sel.s0)} → ${bars(sel.s1)} (${+((sel.s1 - sel.s0) / beat).toFixed(2)} ${L('temps', 'beats')})` : `${fmt(sel.s0)} → ${fmt(sel.s1)} (${(sel.s1 - sel.s0).toFixed(2)} s)`;
+            return L(`sélection : piste${tr}, ${at}`, `selection: track${tr}, ${at}`);
+          })()
             : L('glisse sur la bande pour sélectionner', 'drag on the tape to select')}
           {clip ? L(` · presse-papiers : ${(clip.frames / engine.rate).toFixed(2)} s`, ` · clipboard: ${(clip.frames / engine.rate).toFixed(2)} s`) : ''}
         </span>
       </div>
       <div className="tape-lanes" ref={lanesRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setGhost(null); }}>
         <div className="tape-ruler" aria-hidden="true">
-          {Array.from({ length: Math.floor(span / tick) + 1 }, (_, i) => {
+          {grid ? (() => {
+            // Numéros de mesure : une étiquette sur 1, 2, 4, 8… mesures selon la place.
+            const barPx = (grid.bar / span) * 1000;
+            const every = [1, 2, 4, 8, 16, 32, 64].find((n) => n * barPx >= 40) ?? 128;
+            const out = [];
+            for (let k = Math.ceil(v0 / grid.bar / every) * every; k * grid.bar <= v0 + span; k += every)
+              out.push(<span key={k} className="major" style={{ left: `${((k * grid.bar - v0) / span) * 100}%` }}>{k + 1}</span>);
+            return out;
+          })() : Array.from({ length: Math.floor(span / tick) + 1 }, (_, i) => {
             const sec = v0 + i * tick;
             const label = span >= 300 ? (sec % 60 === 0 ? `${sec / 60}:00` : '') : span >= 60 ? (sec % 15 === 0 ? fmt(sec).replace(/\.0$/, '') : '') : (sec % 5 === 0 ? fmt(sec).replace(/\.0$/, '') : '');
             return <span key={sec} className={label ? 'major' : ''} style={{ left: `${(i * tick / span) * 100}%` }}>{label}</span>;
@@ -398,7 +456,7 @@ export function Tape({ active }: { active: boolean }) {
                   aria-label={L(`Effacer la piste ${t + 1}`, `Erase track ${t + 1}`)}>✕</button>
               </div>
               <div className={`tape-track ${focus === t ? 'focus' : ''}`}>
-                <Lane peaks={engine.peaks[t]!} version={version} start={v0} span={span} />
+                <Lane peaks={engine.peaks[t]!} version={version} start={v0} span={span} grid={grid} />
                 {selBox(t) && <span className="tape-sel" style={selBox(t)!} />}
                 {ghostBox(t) && <span className={`tape-ghost ${ghost?.dupe ? 'dupe' : ''}`} style={ghostBox(t)!} />}
               </div>
@@ -422,8 +480,8 @@ export function Tape({ active }: { active: boolean }) {
           {(['flac', 'wav'] as const).map((f) => <button key={f} type="button" className={`chip ${format === f ? 'on' : ''}`} aria-pressed={format === f} onClick={() => setFormat(f)}>.{f}</button>)}
         </span>
         <button type="button" className="btn small ghost" disabled={!used} onClick={() => { if (confirm(L('Effacer toute la bande ? (4 pistes)', 'Erase the whole tape? (4 tracks)'))) void engine.clearTape(); }}>{L('effacer la bande', 'erase the tape')}</button>
-        <span className="label tape-help">{L('espace : lecture · R : enregistrer · clic sur la bande : placer la tête · glisser : sélectionner · glisser la sélection : déplacer (⌥ dupliquer) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z annuler · les pistes armées (●) reçoivent la sortie de l’OP-Z',
-          'space: play · R: record · click the tape: move the head · drag: select · drag the selection: move (⌥ duplicate) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z undo · armed tracks (●) get the OP-Z’s output')}</span>
+        <span className="label tape-help">{L('espace : lecture · R : enregistrer · clic sur la bande : placer la tête · G : grille · Maj : sans calage · glisser : sélectionner · glisser la sélection : déplacer (⌥ dupliquer) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z annuler · les pistes armées (●) reçoivent la sortie de l’OP-Z',
+          'space: play · R: record · click the tape: move the head · G: grid · Shift: no snapping · drag: select · drag the selection: move (⌥ duplicate) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z undo · armed tracks (●) get the OP-Z’s output')}</span>
       </div>
     </section>
   );
