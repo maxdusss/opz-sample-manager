@@ -1,4 +1,4 @@
-// L'onglet « tape » : un magnéto 12 pistes stéréo de 5 minutes, comme la bande de l'OP-1, qui enregistre la sortie
+// L'onglet « tape » : un magnéto 4 pistes stéréo de 5 minutes, comme la bande de l'OP-1, qui enregistre la sortie
 // audio de l'OP-Z. Le moteur est dans tape/engine.ts.
 //   espace : lecture / arrêt · R : enregistrer · clic sur la bande : y placer la tête
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -58,6 +58,8 @@ export function Tape({ active }: { active: boolean }) {
   /** La fenêtre visible : sa durée (5 min, 1 min, 20 s) et son début, qui suit la tête. */
   const [span, setSpan] = useState<number>(60);
   const viewStart = useRef(0);
+  const [format, setFormat] = useState<'flac' | 'wav'>(() => (localStorage.getItem('samplez-tape-format') === 'wav' ? 'wav' : 'flac'));
+  useEffect(() => { localStorage.setItem('samplez-tape-format', format); }, [format]);
 
   // le moteur s'ouvre à la première visite de l'onglet (la bande revient d'IndexedDB)
   useEffect(() => {
@@ -196,8 +198,8 @@ export function Tape({ active }: { active: boolean }) {
                 <input type="range" min={-1} max={1} step={0.01} value={m.pan} className="tape-pan" onChange={(e) => engine.setMix(t, { pan: Number(e.target.value) })}
                   onDoubleClick={() => engine.setMix(t, { pan: 0 })}
                   aria-label={L(`Panoramique de la piste ${t + 1}`, `Track ${t + 1} pan`)} title={L('pan (double-clic : centre)', 'pan (double-click: centre)')} />
-                <button type="button" className="chip" disabled={!has} onClick={() => download(`chumz tape ${t + 1} ${stamp()}.wav`, engine.exportTrack(t), 'audio/wav')}
-                  aria-label={L(`Exporter la piste ${t + 1}`, `Export track ${t + 1}`)} title={L('exporter en .wav', 'export as .wav')}>⤓</button>
+                <button type="button" className="chip" disabled={!has} onClick={() => void guard(async () => download(`chumz tape ${t + 1} ${stamp()}.${format}`, await engine.exportTrack(t, format), `audio/${format}`))}
+                  aria-label={L(`Exporter la piste ${t + 1}`, `Export track ${t + 1}`)} title={L(`exporter en .${format}`, `export as .${format}`)}>⤓</button>
                 <button type="button" className="chip" disabled={!has} onClick={() => { if (confirm(L(`Effacer la piste ${t + 1} ?`, `Erase track ${t + 1}?`))) engine.clearTrack(t); }}
                   aria-label={L(`Effacer la piste ${t + 1}`, `Erase track ${t + 1}`)}>✕</button>
               </div>
@@ -213,11 +215,15 @@ export function Tape({ active }: { active: boolean }) {
           {SPANS.map((z) => <button key={z} type="button" className={`chip ${span === z ? 'on' : ''}`} aria-pressed={span === z} onClick={() => setSpan(z)}>{z >= 60 ? `${z / 60} min` : `${z} s`}</button>)}
         </span>
         <span className="label">
-          {used ? L(`enregistré jusqu’à ${fmt(used)} · ${engine.megabytes().toFixed(0)} Mo`, `recorded up to ${fmt(used)} · ${engine.megabytes().toFixed(0)} MB`) : L('bande vierge', 'blank tape')}
+          {used ? L(`enregistré jusqu’à ${fmt(used)} · ${engine.megabytes().toFixed(1)} Mo (FLAC : ${Math.round(engine.ratio() * 100)} % du brut)`,
+            `recorded up to ${fmt(used)} · ${engine.megabytes().toFixed(1)} MB (FLAC: ${Math.round(engine.ratio() * 100)} % of raw)`) : L('bande vierge', 'blank tape')}
           {` · ${engine.rate / 1000} kHz · ${L('stéréo', 'stereo')}`}
         </span>
-        <button type="button" className="btn small" disabled={!used} onClick={() => download(`chumz tape mix ${stamp()}.wav`, engine.exportMix(), 'audio/wav')}>{L('exporter le mix (.wav)', 'export the mix (.wav)')}</button>
-        <button type="button" className="btn small ghost" disabled={!used} onClick={() => { if (confirm(L('Effacer toute la bande ? (12 pistes)', 'Erase the whole tape? (12 tracks)'))) void engine.clearTape(); }}>{L('effacer la bande', 'erase the tape')}</button>
+        <button type="button" className="btn small" disabled={!used} onClick={() => void guard(async () => download(`chumz tape mix ${stamp()}.${format}`, await engine.exportMix(format), `audio/${format}`))}>{L(`exporter le mix (.${format})`, `export the mix (.${format})`)}</button>
+        <span className="row tape-zoom" role="group" aria-label={L('Format d’export', 'Export format')}>
+          {(['flac', 'wav'] as const).map((f) => <button key={f} type="button" className={`chip ${format === f ? 'on' : ''}`} aria-pressed={format === f} onClick={() => setFormat(f)}>.{f}</button>)}
+        </span>
+        <button type="button" className="btn small ghost" disabled={!used} onClick={() => { if (confirm(L('Effacer toute la bande ? (4 pistes)', 'Erase the whole tape? (4 tracks)'))) void engine.clearTape(); }}>{L('effacer la bande', 'erase the tape')}</button>
         <span className="label tape-help">{L('espace : lecture · R : enregistrer · clic sur la bande : placer la tête · les pistes armées (●) reçoivent la sortie de l’OP-Z, les autres jouent',
           'space: play · R: record · click the tape: move the head · armed tracks (●) get the OP-Z’s output, the others play')}</span>
       </div>

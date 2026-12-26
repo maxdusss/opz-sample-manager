@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **Tape.** A 4-track stereo tape recorder (5 minutes, like the OP-1's tape) that records the OP-Z's audio output over USB: punch-in recording on armed tracks while the others play, undo take, mute/solo/volume/pan, zoom, export each track or the mix.
+- **Lossless FLAC.** The tape is compressed to FLAC as you record (a background worker, no glitches), kept in the browser, and exports as .flac or .wav.
+
+### Fixed
+- The synth tab no longer re-renders in a loop while hidden, which slowed the whole app.
+
 ## v0.2 (private beta)
 
 ### New

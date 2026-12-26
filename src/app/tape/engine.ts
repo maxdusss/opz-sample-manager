@@ -1,16 +1,18 @@
-// Le magnéto « tape » : 12 pistes stéréo sur une bande de 5 minutes, comme la bande de l'OP-1, qui enregistre la
+// Le magnéto « tape » : 4 pistes stéréo sur une bande de 5 minutes, comme la bande de l'OP-1, qui enregistre la
 // sortie audio de l'OP-Z (son entrée audio USB).
 //
-// La bande est découpée en blocs d'une seconde par piste (stéréo 16 bits entrelacée, en mémoire et dans IndexedDB) ;
-// seuls les blocs enregistrés existent. La lecture programme un AudioBufferSourceNode par bloc, un peu en avance ;
+// La bande est découpée en blocs d'une seconde par piste, compressés en FLAC (sans perte) au fur et à mesure : un
+// bloc reste brut le temps qu'on l'enregistre, puis un worker le compresse dès que l'enregistrement l'a dépassé ;
+// la lecture le décompresse juste avant de le jouer. Seuls les blocs enregistrés existent. La lecture programme un AudioBufferSourceNode par bloc, un peu en avance ;
 // l'enregistrement passe par un AudioWorklet qui renvoie l'entrée par paquets datés (en trames du contexte audio) :
 // chaque paquet est posé à la position de bande correspondante, moins la latence de l'entrée.
 // Enregistrer sur une piste remplace ce qu'elle avait à cet endroit (punch in) ; les autres pistes jouent pendant ce
 // temps (overdub). Chaque prise peut être annulée.
 
+import { decodeFlac, encodeFlac } from '../../core/flac';
 import { type TapeMix, blockKey, clearAll, loadBlocks, loadMeta, putBlocks, saveMeta } from './store';
 
-export const TRACKS = 12;
+export const TRACKS = 4;
 export const SECONDS = 300;
 /** Pics de la forme d'onde, par seconde de bande. */
 export const PEAKS = 50;
@@ -51,13 +53,16 @@ registerProcessor('tape-rec', TapeRec);
 
 export type TapeState = 'stop' | 'play' | 'rec';
 
+/** Un bloc d'une seconde : brut (stéréo 16 bits entrelacée) pendant qu'on l'enregistre, FLAC ensuite. */
+interface Blk { raw: Int16Array | null; flac: Uint8Array | null; peaks: Uint8Array; ver: number }
+
 const defaultMix = (): TapeMix => ({ gain: 0.8, pan: 0, mute: false, solo: false });
 const clamp1 = (v: number) => (v > 1 ? 1 : v < -1 ? -1 : v);
 
 export class TapeEngine {
   readonly ctx: AudioContext;
   readonly rate: number;
-  readonly blocks: Map<number, Int16Array>[] = Array.from({ length: TRACKS }, () => new Map());
+  readonly blocks: Map<number, Blk>[] = Array.from({ length: TRACKS }, () => new Map());
   readonly peaks: Float32Array[] = Array.from({ length: TRACKS }, () => new Float32Array(SECONDS * PEAKS));
   mix: TapeMix[] = Array.from({ length: TRACKS }, defaultMix);
   armed = new Set<number>();
@@ -80,9 +85,17 @@ export class TapeEngine {
   private rec: AudioWorkletNode | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   /** La prise en cours, puis la dernière : l'état d'avant de chaque bloc touché (null : il n'existait pas). */
-  private take = new Map<string, Int16Array | null>();
-  private lastTake: Map<string, Int16Array | null> | null = null;
+  private take = new Map<string, Blk | null>();
+  private lastTake: Map<string, Blk | null> | null = null;
+  /** Les blocs à enregistrer dans IndexedDB (déjà en FLAC, ou effacés). */
   private dirty = new Set<string>();
+  /** Les blocs bruts de la prise en cours, à compresser quand l'enregistrement les a dépassés. */
+  private hot = new Set<string>();
+  private worker: Worker | null = null;
+  private jobs = new Map<number, (flac: Uint8Array) => void>();
+  private jobId = 0;
+  /** Les blocs FLAC décompressés récemment, pour la lecture. */
+  private cache = new Map<string, Int16Array>();
   private listeners = new Set<() => void>();
 
   private constructor(ctx: AudioContext) {
@@ -106,11 +119,18 @@ export class TapeEngine {
     URL.revokeObjectURL(url);
     const e = new TapeEngine(ctx);
     if (meta?.mix?.length === TRACKS) e.mix = meta.mix.map((m) => ({ ...defaultMix(), ...m }));
-    for (const [k, v] of await loadBlocks().catch(() => [] as [string, Int16Array][])) {
+    for (const [k, v] of await loadBlocks().catch(() => [])) {
       const [t, b] = k.split(':').map(Number) as [number, number];
-      if (t >= 0 && t < TRACKS && b >= 0 && b < SECONDS && v.length === e.rate * 2) {
-        e.blocks[t]!.set(b, v);
+      if (!(t >= 0 && t < TRACKS && b >= 0 && b < SECONDS)) continue;
+      if (v instanceof Int16Array) {
+        // le son brut des premières versions : compressé maintenant
+        if (v.length !== e.rate * 2) continue;
+        e.blocks[t]!.set(b, { raw: v, flac: null, peaks: new Uint8Array(PEAKS), ver: 0 });
         e.peaksOf(t, b);
+        e.compress(t, b);
+      } else {
+        e.blocks[t]!.set(b, { raw: null, flac: new Uint8Array(v.flac), peaks: new Uint8Array(v.peaks), ver: 0 });
+        e.showPeaks(t, b);
       }
     }
     e.applyMix();
@@ -138,8 +158,30 @@ export class TapeEngine {
   /** Mo utilisés en mémoire par la bande. */
   megabytes(): number {
     let n = 0;
-    for (const m of this.blocks) n += m.size;
-    return (n * this.rate * 4) / 1e6;
+    for (const m of this.blocks) for (const k of m.values()) n += k.flac ? k.flac.length : (k.raw?.length ?? 0) * 2;
+    return n / 1e6;
+  }
+
+  /** La part prise par la compression (FLAC / brut), sur les blocs déjà compressés. */
+  ratio(): number {
+    let f = 0, n = 0;
+    for (const m of this.blocks) for (const k of m.values()) if (k.flac) { f += k.flac.length; n++; }
+    return n ? f / (n * this.rate * 4) : 1;
+  }
+
+  /** Le son d'un bloc (décompressé si besoin, gardé en cache). */
+  pcm(t: number, b: number): Int16Array | null {
+    const blk = this.blocks[t]!.get(b);
+    if (!blk) return null;
+    if (blk.raw) return blk.raw;
+    const k = `${blockKey(t, b)}:${blk.ver}`;
+    let x = this.cache.get(k);
+    if (!x) {
+      x = decodeFlac(blk.flac!).pcm;
+      this.cache.set(k, x);
+      if (this.cache.size > 24) this.cache.delete(this.cache.keys().next().value!);
+    }
+    return x;
   }
 
   seek(pos: number) {
@@ -194,6 +236,8 @@ export class TapeEngine {
       setTimeout(() => {
         if (this.take.size) this.lastTake = this.take;
         this.take = new Map();
+        for (const k of this.hot) { const [t, b] = k.split(':').map(Number) as [number, number]; this.compress(t, b); }
+        this.hot.clear();
         void this.flush();
         this.emit();
       }, 200);
@@ -225,7 +269,7 @@ export class TapeEngine {
       for (let b = Math.floor(from); b < to; b++) {
         const k = blockKey(t, b);
         if (this.scheduled.has(k)) continue;
-        const data = this.blocks[t]!.get(b);
+        const data = this.pcm(t, b);
         if (!data) continue;
         const when = this.t0 + (b - this.pos0);
         if (when + 1 <= now) continue;
@@ -296,15 +340,22 @@ export class TapeEngine {
         const b = Math.floor(g / this.rate), off = g - b * this.rate;
         const k = blockKey(t, b);
         let blk = blocks.get(b);
-        if (!this.take.has(k)) this.take.set(k, blk ? blk.slice() : null);
-        if (!blk) { blk = new Int16Array(this.rate * 2); blocks.set(b, blk); }
-        blk[2 * off] = Math.round(clamp1(data[2 * i]!) * 32767);
-        blk[2 * off + 1] = Math.round(clamp1(data[2 * i + 1]!) * 32767);
-        this.dirty.add(k);
+        if (!this.take.has(k)) this.take.set(k, blk ? { ...blk, raw: blk.raw?.slice() ?? null, peaks: blk.peaks.slice() } : null);
+        if (!blk) { blk = { raw: new Int16Array(this.rate * 2), flac: null, peaks: new Uint8Array(PEAKS), ver: 0 }; blocks.set(b, blk); }
+        if (!blk.raw) { blk.raw = this.pcm(t, b)!.slice(); blk.flac = null; }
+        if (!this.hot.has(k)) { this.hot.add(k); blk.ver++; }
+        const raw = blk.raw;
+        raw[2 * off] = Math.round(clamp1(data[2 * i]!) * 32767);
+        raw[2 * off + 1] = Math.round(clamp1(data[2 * i + 1]!) * 32767);
       }
       // la forme d'onde des secondes touchées
       const b0 = Math.max(0, Math.floor(idx / this.rate)), b1 = Math.min(SECONDS - 1, Math.floor((idx + frames) / this.rate));
       for (let b = b0; b <= b1; b++) this.peaksOf(t, b);
+      // les secondes que l'enregistrement a dépassées : compressées
+      for (const k of [...this.hot]) {
+        const [ht, hb] = k.split(':').map(Number) as [number, number];
+        if (ht === t && hb < b0) { this.hot.delete(k); this.compress(ht, hb); }
+      }
     }
     idx += frames;
     if (idx >= total && this.state === 'rec') this.stop();
@@ -312,18 +363,58 @@ export class TapeEngine {
 
   // -- forme d'onde ----------------------------------------------------------------------------------------------
 
+  /** Recalcule les pics d'un bloc depuis son son. */
   private peaksOf(t: number, b: number) {
     const blk = this.blocks[t]!.get(b);
+    if (!blk) { this.peaks[t]!.fill(0, b * PEAKS, (b + 1) * PEAKS); return; }
+    const x = this.pcm(t, b)!;
     const per = this.rate / PEAKS;
-    const p = this.peaks[t]!;
     for (let j = 0; j < PEAKS; j++) {
       let m = 0;
-      if (blk) {
-        const a = Math.floor(j * per) * 2, z = Math.floor((j + 1) * per) * 2;
-        for (let i = a; i < z; i++) { const v = blk[i]!; const x = v < 0 ? -v : v; if (x > m) m = x; }
-      }
-      p[b * PEAKS + j] = m / 32768;
+      const a = Math.floor(j * per) * 2, z = Math.floor((j + 1) * per) * 2;
+      for (let i = a; i < z; i++) { const v = x[i]!; const y = v < 0 ? -v : v; if (y > m) m = y; }
+      blk.peaks[j] = Math.min(255, Math.ceil((m / 32768) * 255));
     }
+    this.showPeaks(t, b);
+  }
+
+  private showPeaks(t: number, b: number) {
+    const blk = this.blocks[t]!.get(b), p = this.peaks[t]!;
+    for (let j = 0; j < PEAKS; j++) p[b * PEAKS + j] = blk ? blk.peaks[j]! / 255 : 0;
+  }
+
+  // -- compression ---------------------------------------------------------------------------------------------
+
+  /** FLAC d'un son stéréo 16 bits, dans le worker (sur le fil principal si les workers manquent, en test). */
+  private encode(pcm: Int16Array): Promise<Uint8Array> {
+    if (!this.worker && typeof Worker !== 'undefined') {
+      try {
+        this.worker = new Worker(new URL('./flac.worker.ts', import.meta.url), { type: 'module' });
+        this.worker.onmessage = (e: MessageEvent<{ id: number; flac: Uint8Array }>) => {
+          this.jobs.get(e.data.id)?.(e.data.flac);
+          this.jobs.delete(e.data.id);
+        };
+      } catch { this.worker = null; }
+    }
+    if (!this.worker) return Promise.resolve(encodeFlac(pcm, 2, this.rate));
+    const id = ++this.jobId;
+    return new Promise((resolve) => { this.jobs.set(id, resolve); this.worker!.postMessage({ id, pcm, rate: this.rate }, [pcm.buffer]); });
+  }
+
+  /** Compresse un bloc brut ; s'il a changé entre-temps, la compression suivante le prendra. */
+  private compress(t: number, b: number) {
+    const blk = this.blocks[t]!.get(b);
+    if (!blk?.raw) return;
+    const ver = blk.ver;
+    void this.encode(blk.raw.slice()).then((flac) => {
+      const now = this.blocks[t]!.get(b);
+      if (now !== blk || blk.ver !== ver || this.hot.has(blockKey(t, b))) return;
+      blk.flac = flac;
+      blk.raw = null;
+      this.dirty.add(blockKey(t, b));
+      void this.flush();
+      this.emit();
+    });
   }
 
   // -- prises, effacement, sauvegarde -------------------------------------------------------------------------
@@ -335,9 +426,16 @@ export class TapeEngine {
     if (!this.lastTake || this.state !== 'stop') return;
     for (const [k, prev] of this.lastTake) {
       const [t, b] = k.split(':').map(Number) as [number, number];
-      if (prev) this.blocks[t]!.set(b, prev); else this.blocks[t]!.delete(b);
-      this.peaksOf(t, b);
-      this.dirty.add(k);
+      if (prev) {
+        const blk = { ...prev, peaks: prev.peaks.slice(), ver: (this.blocks[t]!.get(b)?.ver ?? 0) + 1 };
+        this.blocks[t]!.set(b, blk);
+        this.showPeaks(t, b);
+        if (blk.raw) this.compress(t, b); else this.dirty.add(k);
+      } else {
+        this.blocks[t]!.delete(b);
+        this.showPeaks(t, b);
+        this.dirty.add(k);
+      }
     }
     this.lastTake = null;
     void this.flush();
@@ -367,12 +465,15 @@ export class TapeEngine {
 
   private async flush() {
     if (!this.dirty.size) return;
-    const items: [string, Int16Array | null][] = [...this.dirty].map((k) => {
+    const items: [string, { flac: Uint8Array; peaks: Uint8Array } | null][] = [];
+    for (const k of [...this.dirty]) {
       const [t, b] = k.split(':').map(Number) as [number, number];
-      return [k, this.blocks[t]!.get(b) ?? null];
-    });
-    this.dirty.clear();
-    await putBlocks(items);
+      const blk = this.blocks[t]!.get(b);
+      if (blk && !blk.flac) continue; // encore brut : enregistré quand il sera compressé
+      items.push([k, blk ? { flac: blk.flac!, peaks: blk.peaks } : null]);
+      this.dirty.delete(k);
+    }
+    if (items.length) await putBlocks(items);
   }
 
   // -- mixage ----------------------------------------------------------------------------------------------------
@@ -404,15 +505,20 @@ export class TapeEngine {
   // -- export --------------------------------------------------------------------------------------------------
 
   /** Une piste, du début de la bande à la fin de ce qui est enregistré, en .wav stéréo 16 bits. */
-  exportTrack(t: number): Uint8Array {
+  private trackPcm(t: number): Int16Array {
     const n = this.end() * this.rate;
     const out = new Int16Array(n * 2);
-    for (const [b, blk] of this.blocks[t]!) if (b * this.rate < n) out.set(blk, b * this.rate * 2);
-    return wav16(out, this.rate);
+    for (const b of this.blocks[t]!.keys()) if (b * this.rate < n) out.set(this.pcm(t, b)!, b * this.rate * 2);
+    return out;
+  }
+
+  async exportTrack(t: number, format: 'wav' | 'flac'): Promise<Uint8Array> {
+    const x = this.trackPcm(t);
+    return format === 'wav' ? wav16(x, this.rate) : this.encode(x);
   }
 
   /** Le mix des pistes audibles (volume et pan), en .wav stéréo 16 bits. */
-  exportMix(): Uint8Array {
+  async exportMix(format: 'wav' | 'flac'): Promise<Uint8Array> {
     const n = this.end() * this.rate;
     const acc = new Float32Array(n * 2);
     const anySolo = this.mix.some((m) => m.solo);
@@ -422,7 +528,8 @@ export class TapeEngine {
       // le panoramique d'un StereoPannerNode sur une source stéréo
       const p = m.pan, x = p <= 0 ? p + 1 : p;
       const gl = Math.cos((x * Math.PI) / 2), gr = Math.sin((x * Math.PI) / 2);
-      for (const [b, blk] of this.blocks[t]!) {
+      for (const b of this.blocks[t]!.keys()) {
+        const blk = this.pcm(t, b)!;
         const o = b * this.rate * 2;
         for (let i = 0; i < this.rate; i++) {
           const l = blk[2 * i]! / 32768, r = blk[2 * i + 1]! / 32768;
@@ -433,13 +540,15 @@ export class TapeEngine {
         }
       }
     }
-    return wav16(Int16Array.from(acc, (v) => Math.round(clamp1(v) * 32767)), this.rate);
+    const x = Int16Array.from(acc, (v) => Math.round(clamp1(v) * 32767));
+    return format === 'wav' ? wav16(x, this.rate) : this.encode(x);
   }
 
   async dispose() {
     this.stop();
     this.closeInput();
     await this.flush();
+    this.worker?.terminate();
     await this.ctx.close();
   }
 }
