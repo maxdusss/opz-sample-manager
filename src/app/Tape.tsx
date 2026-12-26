@@ -101,7 +101,7 @@ function Deck({ pos, state, level, armed, recorded }: { pos: number; state: stri
 
 
 /** La forme d'onde d'une piste dans la fenêtre visible [start, start + span] (secondes). */
-function Lane({ peaks, version, start, span, onSeek }: { peaks: Float32Array; version: number; start: number; span: number; onSeek: (s: number) => void }) {
+function Lane({ peaks, version, start, span }: { peaks: Float32Array; version: number; start: number; span: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;
@@ -121,11 +121,15 @@ function Lane({ peaks, version, start, span, onSeek }: { peaks: Float32Array; ve
       if (m > 0.002) { const y = Math.max(1, m * h); g.fillRect(x, (h - y) / 2, 1, y); }
     }
   }, [peaks, version, start, span]);
-  return (
-    <canvas ref={ref} className="tape-wave"
-      onPointerDown={(e) => { const r = e.currentTarget.getBoundingClientRect(); onSeek(start + ((e.clientX - r.left) / r.width) * span); }} />
-  );
+  return <canvas ref={ref} className="tape-wave" />;
 }
+
+/** Une sélection : des pistes (t0 à t1) sur un intervalle de temps (s0 à s1, en secondes). */
+interface Sel { t0: number; t1: number; s0: number; s1: number }
+interface Clip { from: number; data: Int16Array[]; frames: number }
+type Drag =
+  | { kind: 'select'; t: number; s: number; x: number; y: number; moved: boolean }
+  | { kind: 'move'; t: number; s: number; x: number; y: number; moved: boolean; dupe: boolean; dt: number; ds: number };
 
 const SPANS = [300, 60, 20] as const;
 
@@ -138,6 +142,12 @@ export function Tape({ active }: { active: boolean }) {
   /** La fenêtre visible : sa durée (5 min, 1 min, 20 s) et son début, qui suit la tête. */
   const [span, setSpan] = useState<number>(60);
   const viewStart = useRef(0);
+  const [sel, setSel] = useState<Sel | null>(null);
+  const [clip, setClip] = useState<Clip | null>(null);
+  const [focus, setFocus] = useState(0);
+  const drag = useRef<Drag | null>(null);
+  const [ghost, setGhost] = useState<{ dt: number; ds: number; dupe: boolean } | null>(null);
+  const lanesRef = useRef<HTMLDivElement>(null);
   const [format, setFormat] = useState<'flac' | 'wav'>(() => (localStorage.getItem('samplez-tape-format') === 'wav' ? 'wav' : 'flac'));
   useEffect(() => { localStorage.setItem('samplez-tape-format', format); }, [format]);
 
@@ -185,17 +195,65 @@ export function Tape({ active }: { active: boolean }) {
   const playStop = useCallback(() => { if (!engine) return; if (engine.state === 'stop') void guard(() => engine.play()); else engine.stop(); }, [engine, guard]);
   const record = useCallback(() => { if (!engine) return; if (engine.state === 'rec') engine.stop(); else void guard(() => engine.record()); }, [engine, guard]);
 
+  // -- montage : copier, couper, coller, dupliquer, effacer, déplacer ----------------------------------------------
+  const frames = (sec: number) => Math.round(sec * (engine?.rate ?? 44100));
+  const copy = useCallback((): Clip | null => {
+    if (!engine || !sel) return null;
+    const f0 = frames(sel.s0), n = frames(sel.s1) - f0;
+    if (n <= 0) return null;
+    const c: Clip = { from: sel.t0, frames: n, data: [] };
+    for (let t = sel.t0; t <= sel.t1; t++) c.data.push(engine.readRange(t, f0, n));
+    setClip(c);
+    return c;
+  }, [engine, sel]);
+  const erase = useCallback(() => {
+    if (!engine || !sel) return;
+    const f0 = frames(sel.s0), n = frames(sel.s1) - f0;
+    engine.edit((write) => { for (let t = sel.t0; t <= sel.t1; t++) write(t, f0, null, n); });
+  }, [engine, sel]);
+  /** Pose un clip à `at` secondes, sa première piste sur `track` ; sélectionne ce qui est posé. */
+  const place = useCallback((c: Clip, track: number, at: number, eraseFirst?: Sel) => {
+    if (!engine) return;
+    const f = frames(at);
+    engine.edit((write) => {
+      if (eraseFirst) { const e0 = frames(eraseFirst.s0); for (let t = eraseFirst.t0; t <= eraseFirst.t1; t++) write(t, e0, null, frames(eraseFirst.s1) - e0); }
+      c.data.forEach((d, i) => { if (track + i < TRACKS) write(track + i, f, d, c.frames); });
+    });
+    const last = Math.min(TRACKS - 1, track + c.data.length - 1);
+    setSel({ t0: track, t1: last, s0: at, s1: Math.min(SECONDS, at + c.frames / engine.rate) });
+  }, [engine]);
+  const paste = useCallback(() => {
+    if (!engine || !clip) return;
+    const at = engine.position();
+    place(clip, sel?.t0 ?? focus, at);
+    engine.seek(Math.min(SECONDS, at + clip.frames / engine.rate));
+  }, [engine, clip, sel, focus, place]);
+  const duplicate = useCallback(() => {
+    const c = copy();
+    if (c && sel) place(c, sel.t0, sel.s1);
+  }, [copy, sel, place]);
+
   useEffect(() => {
     if (!active || !engine) return;
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el.closest('input, select, textarea, [contenteditable="true"]') || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.code === 'Space') { e.preventDefault(); playStop(); }
-      else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); record(); }
+      if (el.closest('input, select, textarea, [contenteditable="true"]')) return;
+      const mod = e.metaKey || e.ctrlKey;
+      const k = e.key.toLowerCase();
+      if (mod && k === 'c') { e.preventDefault(); copy(); }
+      else if (mod && k === 'x') { e.preventDefault(); if (copy()) erase(); }
+      else if (mod && k === 'v') { e.preventDefault(); paste(); }
+      else if (mod && k === 'd') { e.preventDefault(); duplicate(); }
+      else if (mod && k === 'z') { e.preventDefault(); engine.undo(); setSel(null); }
+      else if (mod || e.altKey) return;
+      else if (e.key === 'Backspace' || e.key === 'Delete') { if (sel) { e.preventDefault(); erase(); } }
+      else if (e.key === 'Escape') setSel(null);
+      else if (e.code === 'Space') { e.preventDefault(); playStop(); }
+      else if (k === 'r') { e.preventDefault(); record(); }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [active, engine, playStop, record]);
+  }, [active, engine, playStop, record, copy, erase, paste, duplicate, sel]);
 
   if (!engine) {
     return (
@@ -214,6 +272,58 @@ export function Tape({ active }: { active: boolean }) {
   const used = engine.end();
   const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
 
+  /** La piste et le temps (secondes) sous le pointeur. */
+  const where = (e: React.PointerEvent) => {
+    const waves = [...(lanesRef.current?.querySelectorAll<HTMLElement>('.tape-wave') ?? [])];
+    const r0 = waves[0]!.getBoundingClientRect();
+    let t = waves.findIndex((w) => { const r = w.getBoundingClientRect(); return e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2; });
+    if (t < 0) t = e.clientY < r0.top ? 0 : TRACKS - 1;
+    const s = Math.max(0, Math.min(SECONDS, v0 + ((e.clientX - r0.left) / r0.width) * span));
+    return { t, s, dsPerPx: span / r0.width };
+  };
+  const inSel = (t: number, s: number) => !!sel && t >= sel.t0 && t <= sel.t1 && s >= sel.s0 && s <= sel.s1;
+  const down = (e: React.PointerEvent) => {
+    if (e.button !== 0 || !(e.target as HTMLElement).closest('.tape-wave')) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const { t, s } = where(e);
+    drag.current = inSel(t, s) && engine.state !== 'rec'
+      ? { kind: 'move', t, s, x: e.clientX, y: e.clientY, moved: false, dupe: e.altKey, dt: 0, ds: 0 }
+      : { kind: 'select', t, s, x: e.clientX, y: e.clientY, moved: false };
+  };
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
+    d.moved = true;
+    const { t, s } = where(e);
+    if (d.kind === 'select') {
+      setSel({ t0: Math.min(d.t, t), t1: Math.max(d.t, t), s0: Math.min(d.s, s), s1: Math.max(d.s, s) });
+    } else if (sel) {
+      d.dupe = e.altKey;
+      d.dt = Math.max(-sel.t0, Math.min(TRACKS - 1 - sel.t0, t - d.t));
+      d.ds = Math.max(-sel.s0, Math.min(SECONDS - sel.s1, s - d.s));
+      setGhost({ dt: d.dt, ds: d.ds, dupe: d.dupe });
+    }
+  };
+  const up = (e: React.PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    setGhost(null);
+    if (!d) return;
+    if (!d.moved) { const { t, s } = where(e); setFocus(t); if (!inSel(t, s)) setSel(null); engine.seek(s); return; }
+    if (d.kind === 'move' && sel && (d.dt || d.ds)) {
+      const f0 = frames(sel.s0), n = frames(sel.s1) - f0;
+      const c: Clip = { from: sel.t0, frames: n, data: [] };
+      for (let t = sel.t0; t <= sel.t1; t++) c.data.push(engine.readRange(t, f0, n));
+      place(c, sel.t0 + d.dt, sel.s0 + d.ds, d.dupe ? undefined : sel);
+    }
+  };
+  const box = (t0: number, t1: number, s0: number, s1: number) => (t: number) =>
+    t >= t0 && t <= t1 ? { left: `${((s0 - v0) / span) * 100}%`, width: `${Math.max(0.2, ((s1 - s0) / span) * 100)}%` } : null;
+  const selBox = sel ? box(sel.t0, sel.t1, sel.s0, sel.s1) : () => null;
+  const ghostBox = sel && ghost ? box(sel.t0 + ghost.dt, sel.t1 + ghost.dt, sel.s0 + ghost.ds, sel.s1 + ghost.ds) : () => null;
+
   return (
     <section className="tape" aria-label="tape">
       <div className="tape-head">
@@ -225,7 +335,7 @@ export function Tape({ active }: { active: boolean }) {
             {engine.state === 'stop' ? '▶' : '■'}</button>
           <button type="button" className={`btn tape-rec ${engine.state === 'rec' ? 'on' : ''}`} onClick={record} disabled={!engine.armed.size && engine.state !== 'rec'}
             aria-label={L('Enregistrer', 'Record')} title={L('R : enregistrer sur les pistes armées', 'R: record on the armed tracks')}>●</button>
-          <button type="button" className="btn small ghost" disabled={!engine.canUndo} onClick={() => engine.undo()}>{L('annuler la prise', 'undo take')}</button>
+          <button type="button" className="btn small ghost" disabled={!engine.canUndo} onClick={() => { engine.undo(); setSel(null); }} title="⌘Z">{L('annuler', 'undo')}</button>
         </div>
         <div className="tape-input">
           {engine.inputOpen
@@ -242,7 +352,20 @@ export function Tape({ active }: { active: boolean }) {
 
       {error && <p className="msg err" role="alert">{error}</p>}
 
-      <div className="tape-lanes">
+      <div className="row tape-edit">
+        <button type="button" className="btn small" disabled={!sel} onClick={() => copy()} title="⌘C">{L('copier', 'copy')}</button>
+        <button type="button" className="btn small" disabled={!sel} onClick={() => { if (copy()) erase(); }} title="⌘X">{L('couper', 'cut')}</button>
+        <button type="button" className="btn small" disabled={!clip} onClick={paste} title="⌘V">{L('coller', 'paste')}</button>
+        <button type="button" className="btn small" disabled={!sel} onClick={duplicate} title="⌘D">{L('dupliquer', 'duplicate')}</button>
+        <button type="button" className="btn small ghost" disabled={!sel} onClick={erase} title="⌫">{L('effacer', 'delete')}</button>
+        <span className="label">
+          {sel ? L(`sélection : piste${sel.t1 > sel.t0 ? `s ${sel.t0 + 1}–${sel.t1 + 1}` : ` ${sel.t0 + 1}`}, ${fmt(sel.s0)} → ${fmt(sel.s1)} (${(sel.s1 - sel.s0).toFixed(2)} s)`,
+            `selection: track${sel.t1 > sel.t0 ? `s ${sel.t0 + 1}–${sel.t1 + 1}` : ` ${sel.t0 + 1}`}, ${fmt(sel.s0)} → ${fmt(sel.s1)} (${(sel.s1 - sel.s0).toFixed(2)} s)`)
+            : L('glisse sur la bande pour sélectionner', 'drag on the tape to select')}
+          {clip ? L(` · presse-papiers : ${(clip.frames / engine.rate).toFixed(2)} s`, ` · clipboard: ${(clip.frames / engine.rate).toFixed(2)} s`) : ''}
+        </span>
+      </div>
+      <div className="tape-lanes" ref={lanesRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setGhost(null); }}>
         <div className="tape-ruler" aria-hidden="true">
           {Array.from({ length: Math.floor(span / tick) + 1 }, (_, i) => {
             const sec = v0 + i * tick;
@@ -274,7 +397,11 @@ export function Tape({ active }: { active: boolean }) {
                 <button type="button" className="chip" disabled={!has} onClick={() => { if (confirm(L(`Effacer la piste ${t + 1} ?`, `Erase track ${t + 1}?`))) engine.clearTrack(t); }}
                   aria-label={L(`Effacer la piste ${t + 1}`, `Erase track ${t + 1}`)}>✕</button>
               </div>
-              <Lane peaks={engine.peaks[t]!} version={version} start={v0} span={span} onSeek={(s) => engine.seek(s)} />
+              <div className={`tape-track ${focus === t ? 'focus' : ''}`}>
+                <Lane peaks={engine.peaks[t]!} version={version} start={v0} span={span} />
+                {selBox(t) && <span className="tape-sel" style={selBox(t)!} />}
+                {ghostBox(t) && <span className={`tape-ghost ${ghost?.dupe ? 'dupe' : ''}`} style={ghostBox(t)!} />}
+              </div>
             </div>
           );
         })}
@@ -295,8 +422,8 @@ export function Tape({ active }: { active: boolean }) {
           {(['flac', 'wav'] as const).map((f) => <button key={f} type="button" className={`chip ${format === f ? 'on' : ''}`} aria-pressed={format === f} onClick={() => setFormat(f)}>.{f}</button>)}
         </span>
         <button type="button" className="btn small ghost" disabled={!used} onClick={() => { if (confirm(L('Effacer toute la bande ? (4 pistes)', 'Erase the whole tape? (4 tracks)'))) void engine.clearTape(); }}>{L('effacer la bande', 'erase the tape')}</button>
-        <span className="label tape-help">{L('espace : lecture · R : enregistrer · clic sur la bande : placer la tête · les pistes armées (●) reçoivent la sortie de l’OP-Z, les autres jouent',
-          'space: play · R: record · click the tape: move the head · armed tracks (●) get the OP-Z’s output, the others play')}</span>
+        <span className="label tape-help">{L('espace : lecture · R : enregistrer · clic sur la bande : placer la tête · glisser : sélectionner · glisser la sélection : déplacer (⌥ dupliquer) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z annuler · les pistes armées (●) reçoivent la sortie de l’OP-Z',
+          'space: play · R: record · click the tape: move the head · drag: select · drag the selection: move (⌥ duplicate) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z undo · armed tracks (●) get the OP-Z’s output')}</span>
       </div>
     </section>
   );

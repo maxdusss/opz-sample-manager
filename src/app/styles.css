@@ -687,3 +687,11 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .tape-deck .deck-rec { fill: none; stroke: #d01010; stroke-width: 2; }
 .tape-deck .deck-rec.on { fill: #d01010; }
 .tape-deck .deck-clip { fill: #d01010; }
+.tape-edit { gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-start; }
+.tape-edit .label { margin-left: 12px; }
+.tape-track { position: relative; height: 100%; display: flex; align-items: center; }
+.tape-track.focus { box-shadow: inset 3px 0 0 var(--ink); }
+.tape-sel { position: absolute; top: 2px; bottom: 2px; background: rgba(208, 16, 16, 0.14); border: 1px solid #d01010; pointer-events: none; }
+.tape-ghost { position: absolute; top: 2px; bottom: 2px; border: 2px dashed var(--ink); pointer-events: none; }
+.tape-ghost.dupe { border-color: #d01010; }
+.tape-lanes { touch-action: none; user-select: none; }

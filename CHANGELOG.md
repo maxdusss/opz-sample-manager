@@ -4,6 +4,8 @@
 
 ### New
 - **Tape.** A 4-track stereo tape recorder (5 minutes, like the OP-1's tape) that records the OP-Z's audio output over USB: punch-in recording on armed tracks while the others play, undo take, mute/solo/volume/pan, zoom, export each track or the mix.
+- **Tape editing, Premiere style.** Drag to select across tracks; copy, cut, paste at the playhead, duplicate, delete (⌘C ⌘X ⌘V ⌘D ⌫); drag a selection to move it, ⌥-drag to duplicate it; ⌘Z undoes takes and edits (30 steps).
+- **A drawn tape deck** in the middle of the tab: reels whose tape moves from one to the other, rollers, head, counter, armed tracks and input level.
 - **Lossless FLAC.** The tape is compressed to FLAC as you record (a background worker, no glitches), kept in the browser, and exports as .flac or .wav.
 
 ### Fixed

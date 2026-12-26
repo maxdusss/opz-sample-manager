@@ -86,7 +86,8 @@ export class TapeEngine {
   private source: MediaStreamAudioSourceNode | null = null;
   /** La prise en cours, puis la dernière : l'état d'avant de chaque bloc touché (null : il n'existait pas). */
   private take = new Map<string, Blk | null>();
-  private lastTake: Map<string, Blk | null> | null = null;
+  /** L'historique : pour chaque prise ou montage, l'état d'avant des blocs touchés (le plus récent à la fin). */
+  private history: Map<string, Blk | null>[] = [];
   /** Les blocs à enregistrer dans IndexedDB (déjà en FLAC, ou effacés). */
   private dirty = new Set<string>();
   /** Les blocs bruts de la prise en cours, à compresser quand l'enregistrement les a dépassés. */
@@ -234,7 +235,7 @@ export class TapeEngine {
     if (wasRec) {
       // le dernier paquet arrive juste après l'arrêt : on attend un peu avant de clore la prise
       setTimeout(() => {
-        if (this.take.size) this.lastTake = this.take;
+        if (this.take.size) this.pushHistory(this.take);
         this.take = new Map();
         for (const k of this.hot) { const [t, b] = k.split(':').map(Number) as [number, number]; this.compress(t, b); }
         this.hot.clear();
@@ -419,15 +420,25 @@ export class TapeEngine {
 
   // -- prises, effacement, sauvegarde -------------------------------------------------------------------------
 
-  get canUndo() { return !!this.lastTake && this.state === 'stop'; }
+  get canUndo() { return this.history.length > 0 && this.state === 'stop'; }
 
-  /** Annule la dernière prise : chaque bloc touché revient comme avant. */
+  private pushHistory(m: Map<string, Blk | null>) {
+    this.history.push(m);
+    if (this.history.length > 30) this.history.shift();
+  }
+
+  private static snap(blk: Blk | undefined): Blk | null {
+    return blk ? { raw: blk.raw?.slice() ?? null, flac: blk.flac, peaks: blk.peaks.slice(), ver: blk.ver } : null;
+  }
+
+  /** Annule la dernière prise ou le dernier montage : chaque bloc touché revient comme avant. */
   undo() {
-    if (!this.lastTake || this.state !== 'stop') return;
-    for (const [k, prev] of this.lastTake) {
+    const last = this.history.pop();
+    if (!last || this.state !== 'stop') { if (last) this.history.push(last); return; }
+    for (const [k, prev] of last) {
       const [t, b] = k.split(':').map(Number) as [number, number];
       if (prev) {
-        const blk = { ...prev, peaks: prev.peaks.slice(), ver: (this.blocks[t]!.get(b)?.ver ?? 0) + 1 };
+        const blk = { ...prev, raw: prev.raw?.slice() ?? null, peaks: prev.peaks.slice(), ver: (this.blocks[t]!.get(b)?.ver ?? 0) + 1 };
         this.blocks[t]!.set(b, blk);
         this.showPeaks(t, b);
         if (blk.raw) this.compress(t, b); else this.dirty.add(k);
@@ -437,27 +448,75 @@ export class TapeEngine {
         this.dirty.add(k);
       }
     }
-    this.lastTake = null;
     void this.flush();
     this.emit();
   }
 
-  /** Efface une piste (toute la bande). */
-  clearTrack(t: number) {
+  // -- montage (en trames : un échantillon stéréo) ---------------------------------------------------------------
+
+  /** Le son d'une piste de `start` à `start + frames` (silence là où rien n'est enregistré). */
+  readRange(t: number, start: number, frames: number): Int16Array {
+    const out = new Int16Array(frames * 2);
+    for (let f = Math.max(0, start); f < start + frames && f < SECONDS * this.rate;) {
+      const b = Math.floor(f / this.rate), off = f - b * this.rate;
+      const n = Math.min(this.rate - off, start + frames - f);
+      const x = this.pcm(t, b);
+      if (x) out.set(x.subarray(off * 2, (off + n) * 2), (f - start) * 2);
+      f += n;
+    }
+    return out;
+  }
+
+  /** Écrit (remplace) le son d'une piste à partir de `start` ; `data` null : du silence sur `frames` trames. */
+  private writeRange(t: number, start: number, data: Int16Array | null, frames: number, hist: Map<string, Blk | null>) {
+    const total = SECONDS * this.rate, end = Math.min(total, start + frames);
+    const touched: number[] = [];
+    for (let f = Math.max(0, start); f < end;) {
+      const b = Math.floor(f / this.rate), off = f - b * this.rate;
+      const n = Math.min(this.rate - off, end - f);
+      const k = blockKey(t, b);
+      let blk = this.blocks[t]!.get(b);
+      if (!hist.has(k)) hist.set(k, TapeEngine.snap(blk));
+      if (!blk) {
+        if (!data) { f += n; continue; } // du silence sur rien : rien à faire
+        blk = { raw: new Int16Array(this.rate * 2), flac: null, peaks: new Uint8Array(PEAKS), ver: 0 };
+        this.blocks[t]!.set(b, blk);
+      }
+      if (!blk.raw) { blk.raw = this.pcm(t, b)!.slice(); blk.flac = null; }
+      if (data) blk.raw.set(data.subarray((f - start) * 2, (f - start + n) * 2), off * 2);
+      else blk.raw.fill(0, off * 2, (off + n) * 2);
+      blk.ver++;
+      touched.push(b);
+      f += n;
+    }
+    for (const b of touched) {
+      const blk = this.blocks[t]!.get(b)!;
+      if (blk.raw!.every((v) => v === 0)) { this.blocks[t]!.delete(b); this.dirty.add(blockKey(t, b)); this.showPeaks(t, b); continue; }
+      this.peaksOf(t, b);
+      this.compress(t, b);
+    }
+  }
+
+  /** Un montage : arrête la lecture, applique `fn`, le met dans l'historique et sauve. */
+  edit(fn: (write: (t: number, start: number, data: Int16Array | null, frames: number) => void) => void) {
     if (this.state !== 'stop') this.stop();
-    for (const b of this.blocks[t]!.keys()) this.dirty.add(blockKey(t, b));
-    this.blocks[t]!.clear();
-    this.peaks[t]!.fill(0);
-    this.lastTake = null;
+    const hist = new Map<string, Blk | null>();
+    fn((t, start, data, frames) => this.writeRange(t, start, data, frames, hist));
+    if (hist.size) this.pushHistory(hist);
     void this.flush();
     this.emit();
+  }
+
+  /** Efface une piste (toute la bande) ; s'annule comme un montage. */
+  clearTrack(t: number) {
+    this.edit((write) => write(t, 0, null, SECONDS * this.rate));
   }
 
   async clearTape() {
     if (this.state !== 'stop') this.stop();
     for (let t = 0; t < TRACKS; t++) { this.blocks[t]!.clear(); this.peaks[t]!.fill(0); }
     this.dirty.clear();
-    this.lastTake = null;
+    this.history = [];
     this.pos0 = 0;
     await clearAll();
     this.emit();
