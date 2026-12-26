@@ -72,6 +72,17 @@ export class TapeEngine {
   inputIsOpz = false;
   /** Latence de l'entrée, en secondes, retirée des prises. */
   latency = 0.01;
+  /** La mesure 1 de la grille, en secondes de bande. */
+  origin = 0;
+  /** Le retard du message de lecture de l'OP-Z sur son son, en ms (calibré). */
+  syncMs = 0;
+  /** En attente du play de l'OP-Z pour enregistrer. */
+  waiting = false;
+  /** La fenêtre d'enregistrement, en trames de bande : les paquets hors fenêtre sont ignorés. */
+  private winFrom = Infinity;
+  private winTo = Infinity;
+  /** Les derniers paquets reçus pendant l'attente, rejoués au départ (le premier coup ne se perd pas). */
+  private recent: { start: number; data: Float32Array }[] = [];
 
   private pos0 = 0;
   private t0 = 0;
@@ -120,6 +131,8 @@ export class TapeEngine {
     URL.revokeObjectURL(url);
     const e = new TapeEngine(ctx);
     if (meta?.mix?.length === TRACKS) e.mix = meta.mix.map((m) => ({ ...defaultMix(), ...m }));
+    e.origin = meta?.origin ?? 0;
+    e.syncMs = meta?.syncMs ?? 0;
     for (const [k, v] of await loadBlocks().catch(() => [])) {
       const [t, b] = k.split(':').map(Number) as [number, number];
       if (!(t >= 0 && t < TRACKS && b >= 0 && b < SECONDS)) continue;
@@ -135,7 +148,7 @@ export class TapeEngine {
       }
     }
     e.applyMix();
-    if (!meta) void saveMeta({ rate: e.rate, mix: e.mix });
+    if (!meta) e.saveMeta();
     return e;
   }
 
@@ -217,6 +230,8 @@ export class TapeEngine {
     await this.play();
     // l'ancre de la prise : les paquets qui arrivent après l'arrêt se posent encore au bon endroit
     this.anchor = { pos: this.pos0, t: this.t0 };
+    this.winFrom = Math.round(this.pos0 * this.rate); this.winTo = Infinity;
+    this.waiting = false;
     this.state = 'rec';
     this.rec!.port.postMessage(true);
     this.emit();
@@ -226,7 +241,7 @@ export class TapeEngine {
     if (this.state === 'stop') return;
     const pos = this.position();
     const wasRec = this.state === 'rec';
-    if (wasRec) this.rec?.port.postMessage(false);
+    if (wasRec) { this.rec?.port.postMessage(false); this.winTo = Math.round(pos * this.rate); }
     clearInterval(this.timer);
     for (const s of this.scheduled.values()) { try { s.stop(); } catch { /* déjà fini */ } }
     this.scheduled.clear();
@@ -247,6 +262,55 @@ export class TapeEngine {
   }
 
   rewind() { this.seek(0); }
+
+  // -- synchro avec l'OP-Z ---------------------------------------------------------------------------------------
+
+  /** Attend le prochain play de l'OP-Z pour enregistrer : l'entrée tourne déjà, pour ne rien perdre du départ. */
+  async armWait(on: boolean) {
+    if (on) {
+      if (!this.armed.size) throw new Error('arm a track first');
+      if (!this.rec) await this.openInput();
+      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      this.winFrom = this.winTo = Infinity;
+      this.recent = [];
+      this.rec!.port.postMessage(true);
+      this.waiting = true;
+    } else if (this.waiting) {
+      if (this.state !== 'rec') this.rec?.port.postMessage(false);
+      this.waiting = false;
+      this.recent = [];
+    }
+    this.emit();
+  }
+
+  /**
+   * Part au play de l'OP-Z : la bande est à `pos` au moment `at` (performance.now(), déjà corrigé du retard du
+   * message). Enregistre si on attendait, sinon lit.
+   */
+  startAt(pos: number, at: number, rec: boolean) {
+    if (this.state !== 'stop') this.stop();
+    void this.ctx.resume();
+    const t = this.ctx.currentTime - (performance.now() - at) / 1000;
+    this.pos0 = Math.max(0, Math.min(SECONDS, pos));
+    this.t0 = t;
+    if (rec && this.rec && this.armed.size) {
+      this.take = new Map();
+      this.anchor = { pos: this.pos0, t };
+      this.winFrom = Math.round(this.pos0 * this.rate); this.winTo = Infinity;
+      this.state = 'rec';
+      this.rec.port.postMessage(true);
+      const back = this.recent; this.recent = [];
+      for (const p of back) this.write(p.start, p.data);
+    } else this.state = 'play';
+    this.waiting = false;
+    this.schedule();
+    this.timer = window.setInterval(() => this.tickPlay(), 50);
+    this.emit();
+  }
+
+  setOrigin(sec: number) { this.origin = Math.max(-SECONDS, Math.min(SECONDS, sec)); this.saveMeta(); this.emit(); }
+  setSyncMs(ms: number) { this.syncMs = Math.max(-250, Math.min(400, Math.round(ms))); this.saveMeta(); this.emit(); }
+  private saveMeta() { void saveMeta({ rate: this.rate, mix: this.mix, origin: this.origin, syncMs: this.syncMs }); }
 
   private tickPlay() {
     if (this.position() >= SECONDS) { this.stop(); return; }
@@ -329,6 +393,14 @@ export class TapeEngine {
 
   /** Pose un paquet de l'entrée (stéréo entrelacée, daté en trames du contexte) sur les pistes armées. */
   private write(startFrame: number, data: Float32Array) {
+    if (this.winFrom === Infinity) {
+      // en attente : on garde la dernière demi-seconde
+      if (this.waiting) {
+        this.recent.push({ start: startFrame, data: data.slice() });
+        while (this.recent.length > 1 && (this.recent.length - 1) * (data.length / 2) > this.rate / 2) this.recent.shift();
+      }
+      return;
+    }
     const tape = this.anchor.pos + (startFrame / this.rate - this.anchor.t) - this.latency;
     let idx = Math.round(tape * this.rate);
     const frames = data.length / 2;
@@ -336,8 +408,8 @@ export class TapeEngine {
     for (const t of this.armed) {
       const blocks = this.blocks[t]!;
       for (let i = 0, g = idx; i < frames; i++, g++) {
-        if (g < 0) continue;
-        if (g >= total) break;
+        if (g < 0 || g < this.winFrom) continue;
+        if (g >= total || g >= this.winTo) break;
         const b = Math.floor(g / this.rate), off = g - b * this.rate;
         const k = blockKey(t, b);
         let blk = blocks.get(b);
@@ -518,7 +590,9 @@ export class TapeEngine {
     this.dirty.clear();
     this.history = [];
     this.pos0 = 0;
+    this.origin = 0;
     await clearAll();
+    this.saveMeta();
     this.emit();
   }
 
@@ -544,7 +618,7 @@ export class TapeEngine {
     if (this.state !== 'stop' && !this.audible(t)) {
       for (const [k, s] of this.scheduled) if (k.startsWith(`${t}:`)) { try { s.stop(); } catch { /* fini */ } this.scheduled.delete(k); }
     }
-    void saveMeta({ rate: this.rate, mix: this.mix });
+    this.saveMeta();
     this.emit();
   }
 

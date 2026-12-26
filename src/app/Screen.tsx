@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { setOpzTempo } from '../live/optempo';
+import { setOpzLinked, setOpzTempo, subscribeOpzLink, wantsOpzSession } from '../live/optempo';
 import { Scope } from './Scope';
 import { type Doc, project as proj } from '../vendor/opz-core/index.ts';
 import { CC_PARAMS, ScreenSession, type ScreenState, type SharedPort, ccToByte } from '../live/screen';
@@ -74,16 +74,20 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
   useEffect(() => { localStorage.setItem('samplez-roll-listen', listen ? '1' : '0'); }, [listen]);
 
   // -- session : seulement quand l'onglet est affiché et que le port est libre --------------------------------------
+  // Le tape synchronisé a besoin de la session même quand l'onglet est caché.
+  const [tapeWants, setTapeWants] = useState(wantsOpzSession);
+  useEffect(() => subscribeOpzLink(() => setTapeWants(wantsOpzSession())), []);
   useEffect(() => {
-    if (!active || !port) return;
+    if (!(active || tapeWants) || !port) return;
+    setOpzLinked(true);
     const s = new ScreenSession(port.base, (st) => setState({ ...st }), () => {}, clockMs ?? (() => performance.now()),
       demo ? () => new Promise((r) => setTimeout(r, 12)) : async () => {});
     session.current = s;
     s.setPlaying(playingRef.current);
     port.attach({ pause: async () => { setPaused(true); await s.stop(); }, resume: () => { setPaused(false); s.start(); } });
     s.start();
-    return () => { port.detach(); session.current = null; void s.stop(); };
-  }, [active, port, demo, clockMs]);
+    return () => { port.detach(); session.current = null; setOpzLinked(false); void s.stop(); };
+  }, [active, tapeWants, port, demo, clockMs]);
 
   // Un nouveau projet sur l'OP-Z : relire la banque.
   useEffect(() => {

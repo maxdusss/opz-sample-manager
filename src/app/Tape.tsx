@@ -2,7 +2,8 @@
 // audio de l'OP-Z. Le moteur est dans tape/engine.ts.
 //   espace : lecture / arrêt · R : enregistrer · clic sur la bande : y placer la tête
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getOpzTempo, subscribeOpzTempo } from '../live/optempo';
+import { getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
+import { gridOffset, onsets } from '../core/onsets';
 import { L } from '../i18n';
 import { download } from './backups';
 import { PEAKS, SECONDS, TRACKS, TapeEngine } from './tape/engine';
@@ -120,7 +121,7 @@ function Lane({ peaks, version, start, span, grid }: { peaks: Float32Array; vers
       for (const [step, color, min] of [[grid.step, '#ececec', 5 * dpr], [grid.bar, '#c4c4c4', 3 * dpr]] as const) {
         if ((step === grid.step ? pxStep : pxBar) < min) continue;
         g.fillStyle = color;
-        for (let k = Math.ceil(start / step); k * step <= start + span; k++) g.fillRect(Math.round(px(k * step)), 0, 1, h);
+        for (let k = Math.ceil((start - grid.origin) / step); grid.origin + k * step <= start + span; k++) g.fillRect(Math.round(px(grid.origin + k * step)), 0, 1, h);
       }
     }
     g.fillStyle = getComputedStyle(c).color;
@@ -131,12 +132,12 @@ function Lane({ peaks, version, start, span, grid }: { peaks: Float32Array; vers
       for (let i = i0; i < i1 && i < peaks.length; i++) if (peaks[i]! > m) m = peaks[i]!;
       if (m > 0.002) { const y = Math.max(1, m * h); g.fillRect(x, (h - y) / 2, 1, y); }
     }
-  }, [peaks, version, start, span, grid?.step, grid?.bar]);
+  }, [peaks, version, start, span, grid?.step, grid?.bar, grid?.origin]);
   return <canvas ref={ref} className="tape-wave" />;
 }
 
 /** La grille de calage : un pas et une mesure, en secondes. */
-interface Grid { step: number; bar: number }
+interface Grid { step: number; bar: number; origin: number }
 const GRIDS = ['off', 'bar', '1/4', '1/8', '1/16'] as const;
 type GridName = (typeof GRIDS)[number];
 const BEATS = { off: 0, bar: 4, '1/4': 1, '1/8': 0.5, '1/16': 0.25 } as const;
@@ -169,11 +170,22 @@ export function Tape({ active }: { active: boolean }) {
   const [gridName, setGridName] = useState<GridName>(() => (GRIDS as readonly string[]).includes(localStorage.getItem('samplez-tape-grid') ?? '') ? localStorage.getItem('samplez-tape-grid') as GridName : '1/4');
   useEffect(() => { localStorage.setItem('samplez-tape-grid', gridName); }, [gridName]);
   const beat = 60 / bpm;
-  const grid: Grid | null = gridName === 'off' ? null : { step: beat * BEATS[gridName], bar: beat * 4 };
+  const origin = engine?.origin ?? 0;
+  const grid: Grid | null = gridName === 'off' ? null : { step: beat * BEATS[gridName], bar: beat * 4, origin };
   /** Cale un temps (secondes) sur la grille ; Maj enfoncée ou grille éteinte : pas de calage. */
-  const snap = (sec: number, free?: boolean) => (grid && !free ? Math.max(0, Math.min(SECONDS, Math.round(sec / grid.step) * grid.step)) : sec);
-  /** Mesure.temps (comptés depuis 1) d'un temps en secondes. */
-  const bars = (sec: number) => { const b = sec / beat; return `${Math.floor(b / 4) + 1}.${Math.floor(b % 4) + 1}`; };
+  const snap = (sec: number, free?: boolean) =>
+    (grid && !free ? Math.max(0, Math.min(SECONDS, origin + Math.round((sec - origin) / grid.step) * grid.step)) : sec);
+  /** Mesure.temps (comptés depuis 1, depuis la mesure 1 de la grille) d'un temps en secondes. */
+  const bars = (sec: number) => { const b = Math.round(((sec - origin) / beat) * 1000) / 1000; const m = Math.floor(b / 4); return `${m + 1}.${Math.floor(b - m * 4) + 1}`; };
+
+  // -- synchro : le tape suit le play et le stop de l'OP-Z -------------------------------------------------------
+  const [sync, setSync] = useState(() => localStorage.getItem('samplez-tape-sync') === '1');
+  useEffect(() => { localStorage.setItem('samplez-tape-sync', sync ? '1' : '0'); setWantOpzSession(sync); }, [sync]);
+  useEffect(() => () => setWantOpzSession(false), []);
+  const [linked, setLinked] = useState(isOpzLinked);
+  const [opzPlaying, setOpzPlaying] = useState(isOpzPlaying);
+  useEffect(() => subscribeOpzLink(() => setLinked(isOpzLinked())), []);
+  const [calib, setCalib] = useState<string | null>(null);
   const [sel, setSel] = useState<Sel | null>(null);
   const [clip, setClip] = useState<Clip | null>(null);
   const [focus, setFocus] = useState(0);
@@ -225,7 +237,46 @@ export function Tape({ active }: { active: boolean }) {
   }, []);
 
   const playStop = useCallback(() => { if (!engine) return; if (engine.state === 'stop') void guard(() => engine.play()); else engine.stop(); }, [engine, guard]);
-  const record = useCallback(() => { if (!engine) return; if (engine.state === 'rec') engine.stop(); else void guard(() => engine.record()); }, [engine, guard]);
+  const record = useCallback(() => {
+    if (!engine) return;
+    if (engine.state === 'rec') engine.stop();
+    else if (sync && engine.state === 'stop') void guard(() => engine.armWait(!engine.waiting));
+    else void guard(() => engine.record());
+  }, [engine, guard, sync]);
+
+  // Le play de l'OP-Z part la bande à la prochaine mesure (grille allumée) ou là où est la tête ; son stop l'arrête.
+  const gridRef = useRef(grid);
+  gridRef.current = grid;
+  useEffect(() => {
+    if (!engine) return;
+    return subscribeOpzPlay((on, at) => {
+      setOpzPlaying(on);
+      if (!sync) return;
+      if (on) {
+        const g = gridRef.current, head = engine.position();
+        let pos = head;
+        if (g) pos = Math.max(0, g.origin + Math.ceil((head - g.origin) / g.bar - 0.01) * g.bar);
+        const rec = engine.waiting;
+        engine.startAt(pos, at - engine.syncMs, rec);
+        if (!g) engine.setOrigin(pos); // sans grille : la mesure 1 se pose au départ de l'OP-Z
+      } else if (engine.state !== 'stop') engine.stop();
+    });
+  }, [engine, sync]);
+
+  /** Calibre la synchro sur un kick joué à chaque temps : la sélection, sinon la piste choisie, depuis la mesure 1. */
+  const calibrate = useCallback(() => {
+    if (!engine) return;
+    const t = sel?.t0 ?? focus;
+    const s0 = sel ? sel.s0 : Math.max(0, engine.origin), s1 = sel ? sel.s1 : Math.min(SECONDS, s0 + 30, engine.end());
+    const f0 = Math.round(s0 * engine.rate), n = Math.round(s1 * engine.rate) - f0;
+    const hits = n > 0 ? onsets(engine.readRange(t, f0, n), engine.rate).map((x) => x + s0) : [];
+    const off = gridOffset(hits, engine.origin, beat);
+    if (off === null) { setCalib(L(`pas assez de coups sur la piste ${t + 1} : enregistre un kick à chaque temps, synchro allumée`, `not enough hits on track ${t + 1}: record a kick on every beat with sync on`)); return; }
+    engine.setOrigin(engine.origin + off);
+    engine.setSyncMs(engine.syncMs - off * 1000);
+    setCalib(L(`${hits.length} coups : grille décalée de ${Math.round(off * 1000)} ms, retard de l’OP-Z réglé à ${engine.syncMs} ms`,
+      `${hits.length} hits: grid moved ${Math.round(off * 1000)} ms, OP-Z delay set to ${engine.syncMs} ms`));
+  }, [engine, sel, focus, beat]);
 
   // -- montage : copier, couper, coller, dupliquer, effacer, déplacer ----------------------------------------------
   const frames = (sec: number) => Math.round(sec * (engine?.rate ?? 44100));
@@ -368,10 +419,28 @@ export function Tape({ active }: { active: boolean }) {
           <button type="button" className={`btn ${engine.state === 'play' ? 'primary' : ''}`} onClick={playStop}
             aria-label={engine.state === 'stop' ? L('Lecture', 'Play') : L('Arrêt', 'Stop')} title={L('espace', 'space')}>
             {engine.state === 'stop' ? '▶' : '■'}</button>
-          <button type="button" className={`btn tape-rec ${engine.state === 'rec' ? 'on' : ''}`} onClick={record} disabled={!engine.armed.size && engine.state !== 'rec'}
+          <button type="button" className={`btn tape-rec ${engine.state === 'rec' ? 'on' : engine.waiting ? 'wait' : ''}`} onClick={record} disabled={!engine.armed.size && engine.state !== 'rec' && !engine.waiting}
             aria-label={L('Enregistrer', 'Record')} title={L('R : enregistrer sur les pistes armées', 'R: record on the armed tracks')}>●</button>
           <button type="button" className="btn small ghost" disabled={!engine.canUndo} onClick={() => { engine.undo(); setSel(null); }} title="⌘Z">{L('annuler', 'undo')}</button>
         </div>
+        <div className="row tape-sync">
+          <button type="button" className={`chip ${sync ? 'on' : ''}`} aria-pressed={sync} onClick={() => { if (sync) void engine.armWait(false); setSync(!sync); }}
+            title={L('le tape part et s’arrête avec l’OP-Z', 'the tape starts and stops with the OP-Z')}>{L('synchro OP-Z', 'OP-Z sync')}</button>
+          {sync && <span className={`label ${linked ? '' : 'warn'}`}>
+            {!linked ? L('connecte l’OP-Z (bouton connecter) pour la synchro', 'connect the OP-Z (connect button) for sync')
+              : engine.waiting ? L('● prêt : l’enregistrement part au play de l’OP-Z', '● ready: recording starts on the OP-Z’s play')
+              : opzPlaying ? L('▶ OP-Z en lecture', '▶ OP-Z playing')
+              : L('■ OP-Z à l’arrêt · R : enregistrer au prochain play', '■ OP-Z stopped · R: record on the next play')}
+          </span>}
+          {sync && <>
+            <input type="number" className="tape-bpm" step={1} value={engine.syncMs} onChange={(e) => engine.setSyncMs(Number(e.target.value))}
+              aria-label={L('Retard de l’OP-Z (ms)', 'OP-Z delay (ms)')} title={L('retard du message de lecture de l’OP-Z sur son son', 'delay of the OP-Z’s play message behind its sound')} />
+            <span className="label">ms</span>
+            <button type="button" className="btn small ghost" onClick={calibrate}
+              title={L('enregistre un kick à chaque temps avec la synchro, puis clique : la grille se cale sur les coups', 'record a kick on every beat with sync, then click: the grid snaps to the hits')}>{L('calibrer', 'calibrate')}</button>
+          </>}
+        </div>
+        {calib && <p className="label tape-calib">{calib}</p>}
         <div className="tape-input">
           {engine.inputOpen
             ? <>
@@ -422,8 +491,8 @@ export function Tape({ active }: { active: boolean }) {
             const barPx = (grid.bar / span) * 1000;
             const every = [1, 2, 4, 8, 16, 32, 64].find((n) => n * barPx >= 40) ?? 128;
             const out = [];
-            for (let k = Math.ceil(v0 / grid.bar / every) * every; k * grid.bar <= v0 + span; k += every)
-              out.push(<span key={k} className="major" style={{ left: `${((k * grid.bar - v0) / span) * 100}%` }}>{k + 1}</span>);
+            for (let k = Math.ceil((v0 - grid.origin) / grid.bar / every) * every; grid.origin + k * grid.bar <= v0 + span; k += every)
+              if (k >= 0) out.push(<span key={k} className="major" style={{ left: `${((grid.origin + k * grid.bar - v0) / span) * 100}%` }}>{k + 1}</span>);
             return out;
           })() : Array.from({ length: Math.floor(span / tick) + 1 }, (_, i) => {
             const sec = v0 + i * tick;

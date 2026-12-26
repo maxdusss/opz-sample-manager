@@ -697,3 +697,7 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .tape-lanes { touch-action: none; user-select: none; }
 .tape-grid { gap: 4px; align-items: center; margin-left: 12px; }
 .tape-bpm { width: 62px; margin-left: 6px; }
+.tape-sync { gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.tape-calib { text-align: center; margin: 2px 0 0; }
+.tape-rec.wait { animation: tape-blink 0.8s steps(2, start) infinite; }
+@keyframes tape-blink { to { color: transparent; } }

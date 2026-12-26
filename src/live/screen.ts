@@ -18,6 +18,7 @@
 // La session partage le port MIDI avec le service de fichiers : elle doit être arrêtée pendant un push ou un backup.
 
 import { zlibSync } from 'fflate';
+import { noteOpzPlay } from './optempo';
 import {
   BANK_CHUNK, type Transport, project as proj, bankAckFrame, bankRequestFrame, concat, decodeFrame, decompress, frame,
   readU16le, soundFrame, stateSyncClientHello, u16le,
@@ -293,6 +294,7 @@ export class ScreenSession {
             this.playRaw = f.payload.slice();
             const play = { playing: (f.payload[1]! & 0x10) !== 0, track: f.payload[1]! & 0x0f };
             if (play.playing !== this.state.play?.playing || play.track !== this.state.play?.track) {
+              if (play.playing !== this.playing) noteOpzPlay(play.playing);
               this.playing = play.playing;
               this.emit({ play });
             }

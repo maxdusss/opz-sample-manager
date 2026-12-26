@@ -1,5 +1,8 @@
-// Le dernier tempo connu de l'OP-Z (lu par l'onglet écran : horloge MIDI ou bloc global du projet), pour que les
-// autres onglets (tape) puissent s'y caler.
+// Le transport de l'OP-Z partagé entre onglets : le dernier tempo connu (lu par l'onglet écran : horloge MIDI ou bloc
+// global du projet), et les départs et arrêts de lecture datés, pour que le tape s'y synchronise.
+
+import { liveMidi, type LiveMidi } from './webmidi';
+
 let tempo = 0;
 const listeners = new Set<() => void>();
 export const getOpzTempo = () => tempo;
@@ -10,3 +13,34 @@ export function setOpzTempo(bpm: number) {
   for (const f of listeners) f();
 }
 export function subscribeOpzTempo(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
+
+// -- lecture -------------------------------------------------------------------------------------------------------
+
+let playing = false;
+const playListeners = new Set<(playing: boolean, at: number) => void>();
+export const isOpzPlaying = () => playing;
+/** L'OP-Z vient de partir ou de s'arrêter ; `at` : performance.now() à la réception du message. */
+export function noteOpzPlay(on: boolean, at = performance.now()) {
+  if (on === playing) return;
+  playing = on;
+  for (const f of playListeners) f(on, at);
+}
+export function subscribeOpzPlay(f: (playing: boolean, at: number) => void) { playListeners.add(f); return () => { playListeners.delete(f); }; }
+
+// L'horloge MIDI (si l'OP-Z l'envoie) donne aussi les départs et arrêts.
+liveMidi.addEventListener('midi', (e) => {
+  const m = (e as CustomEvent<LiveMidi>).detail;
+  if (m.kind === 'start' || m.kind === 'continue') noteOpzPlay(true);
+  else if (m.kind === 'stop') noteOpzPlay(false);
+});
+
+// -- lien : l'onglet écran garde sa session ouverte tant que le tape en a besoin -------------------------------------
+
+let want = false, linked = false;
+const linkListeners = new Set<() => void>();
+const ping = () => { for (const f of linkListeners) f(); };
+export const wantsOpzSession = () => want;
+export function setWantOpzSession(on: boolean) { if (on !== want) { want = on; ping(); } }
+export const isOpzLinked = () => linked;
+export function setOpzLinked(on: boolean) { if (on !== linked) { linked = on; if (!on) noteOpzPlay(false); ping(); } }
+export function subscribeOpzLink(f: () => void) { linkListeners.add(f); return () => { linkListeners.delete(f); }; }
