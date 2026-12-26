@@ -245,6 +245,7 @@ export function Tape({ active }: { active: boolean }) {
   }, [engine, guard, sync]);
 
   // Le play de l'OP-Z part la bande à la prochaine mesure (grille allumée) ou là où est la tête ; son stop l'arrête.
+  const arrow = useRef<{ key: string; dir: number; timer: number } | null>(null);
   const gridRef = useRef(grid);
   gridRef.current = grid;
   useEffect(() => {
@@ -332,11 +333,31 @@ export function Tape({ active }: { active: boolean }) {
       else if (e.key === 'Backspace' || e.key === 'Delete') { if (sel) { e.preventDefault(); erase(); } }
       else if (e.key === 'Escape') setSel(null);
       else if (k === 'g') { e.preventDefault(); setGridName((g) => (g === 'off' ? (localStorage.getItem('samplez-tape-grid-last') as GridName) || '1/4' : (localStorage.setItem('samplez-tape-grid-last', g), 'off'))); }
+      else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && engine.state !== 'rec') {
+        e.preventDefault();
+        if (e.repeat || arrow.current) return;
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        // tenir : bobinage ; taper : saut d'une mesure (grille) ou d'une seconde
+        arrow.current = { key: e.key, dir, timer: window.setTimeout(() => { engine.windStart(dir); if (arrow.current) arrow.current.timer = 0; }, 180) };
+      }
       else if (e.code === 'Space') { e.preventDefault(); playStop(); }
       else if (k === 'r') { e.preventDefault(); record(); }
     };
     window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    const keyUp = (e: KeyboardEvent) => {
+      const a = arrow.current;
+      if (!a || e.key !== a.key) return;
+      arrow.current = null;
+      if (a.timer) {
+        clearTimeout(a.timer);
+        const g = gridRef.current, head = engine.position();
+        const to = g ? g.origin + (a.dir > 0 ? Math.floor((head - g.origin) / g.bar + 1e-3) + 1 : Math.ceil((head - g.origin) / g.bar - 1e-3) - 1) * g.bar
+          : head + a.dir;
+        engine.seek(Math.max(0, Math.min(SECONDS, to)));
+      } else engine.windRelease();
+    };
+    window.addEventListener('keyup', keyUp);
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('keyup', keyUp); };
   }, [active, engine, playStop, record, copy, erase, paste, duplicate, sel]);
 
   if (!engine) {
@@ -549,8 +570,8 @@ export function Tape({ active }: { active: boolean }) {
           {(['flac', 'wav'] as const).map((f) => <button key={f} type="button" className={`chip ${format === f ? 'on' : ''}`} aria-pressed={format === f} onClick={() => setFormat(f)}>.{f}</button>)}
         </span>
         <button type="button" className="btn small ghost" disabled={!used} onClick={() => { if (confirm(L('Effacer toute la bande ? (4 pistes)', 'Erase the whole tape? (4 tracks)'))) void engine.clearTape(); }}>{L('effacer la bande', 'erase the tape')}</button>
-        <span className="label tape-help">{L('espace : lecture · R : enregistrer · clic sur la bande : placer la tête · G : grille · Maj : sans calage · glisser : sélectionner · glisser la sélection : déplacer (⌥ dupliquer) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z annuler · les pistes armées (●) reçoivent la sortie de l’OP-Z',
-          'space: play · R: record · click the tape: move the head · G: grid · Shift: no snapping · drag: select · drag the selection: move (⌥ duplicate) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z undo · armed tracks (●) get the OP-Z’s output')}</span>
+        <span className="label tape-help">{L('espace : lecture · R : enregistrer · ← → : tenir pour bobiner, taper pour sauter une mesure · clic sur la bande : placer la tête · G : grille · Maj : sans calage · glisser : sélectionner · glisser la sélection : déplacer (⌥ dupliquer) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z annuler · les pistes armées (●) reçoivent la sortie de l’OP-Z',
+          'space: play · R: record · ← →: hold to wind, tap to jump a bar · click the tape: move the head · G: grid · Shift: no snapping · drag: select · drag the selection: move (⌥ duplicate) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z undo · armed tracks (●) get the OP-Z’s output')}</span>
       </div>
     </section>
   );

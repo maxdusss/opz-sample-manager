@@ -193,7 +193,7 @@ export class TapeEngine {
     if (!x) {
       x = decodeFlac(blk.flac!).pcm;
       this.cache.set(k, x);
-      if (this.cache.size > 24) this.cache.delete(this.cache.keys().next().value!);
+      if (this.cache.size > 48) this.cache.delete(this.cache.keys().next().value!);
     }
     return x;
   }
@@ -262,6 +262,124 @@ export class TapeEngine {
   }
 
   rewind() { this.seek(0); }
+
+  // -- bobinage : avance et retour rapides, avec le son de la bande qui défile ----------------------------------------
+
+  /** Le sens du bobinage en cours (0 : aucun). */
+  windDir = 0;
+  private wind: {
+    dir: number; speed: number; start: number; release: number; resume: boolean; next: number; timer: number;
+    out: GainNode; motor: GainNode; band: BiquadFilterNode; whine: OscillatorNode; noise: AudioBufferSourceNode; lp: BiquadFilterNode;
+  } | null = null;
+  private noiseBuf: AudioBuffer | null = null;
+
+  private noise(): AudioBuffer {
+    if (!this.noiseBuf) {
+      const b = this.ctx.createBuffer(1, this.rate, this.rate), d = b.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      this.noiseBuf = b;
+    }
+    return this.noiseBuf;
+  }
+
+  /** Le « clac » mécanique d'une touche de magnéto. */
+  private clunk(level = 0.25) {
+    const t = this.ctx.currentTime, n = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    n.buffer = this.noise(); f.type = 'lowpass'; f.frequency.value = 900;
+    g.gain.setValueAtTime(level, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    n.connect(f).connect(g).connect(this.ctx.destination);
+    n.start(t, Math.random() * 0.5, 0.06);
+  }
+
+  /** Commence à bobiner (1 : avance, −1 : retour) ; la vitesse monte tant que la touche est tenue. */
+  windStart(dir: 1 | -1) {
+    if (this.state === 'rec' || this.wind) return;
+    const resume = this.state === 'play';
+    if (resume) this.stop();
+    void this.ctx.resume();
+    const c = this.ctx, now = c.currentTime;
+    // le son de la bande, étouffé (elle décolle de la tête en bobinage)
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.Q.value = 0.4;
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 140;
+    const out = c.createGain(); out.gain.value = 0.5;
+    out.connect(hp).connect(lp).connect(c.destination);
+    // le moteur : un souffle filtré et un sifflement qui montent avec la vitesse
+    const noise = c.createBufferSource(); noise.buffer = this.noise(); noise.loop = true;
+    const band = c.createBiquadFilter(); band.type = 'bandpass'; band.Q.value = 1.2; band.frequency.value = 300;
+    const whine = c.createOscillator(); whine.type = 'sawtooth'; whine.frequency.value = 60;
+    const wf = c.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 700;
+    const wg = c.createGain(); wg.gain.value = 0.25;
+    const motor = c.createGain(); motor.gain.setValueAtTime(0, now); motor.gain.linearRampToValueAtTime(0.06, now + 0.15);
+    noise.connect(band).connect(motor);
+    whine.connect(wf).connect(wg).connect(motor);
+    motor.connect(c.destination);
+    noise.start(); whine.start();
+    this.clunk();
+    this.windDir = dir;
+    this.wind = { dir, speed: 1, start: now, release: 0, resume, next: now + 0.03, timer: 0, out, motor, band, whine, noise, lp };
+    this.wind.timer = window.setInterval(() => this.windTick(), 20);
+    this.emit();
+  }
+
+  /** Lâche la touche : la bande ralentit (le son descend) puis s'arrête ; la lecture reprend si elle tournait. */
+  windRelease() {
+    if (this.wind && !this.wind.release) this.wind.release = this.ctx.currentTime;
+  }
+
+  private windTick() {
+    const w = this.wind!, c = this.ctx, CH = 0.03, n = Math.round(CH * this.rate);
+    while (w.next < c.currentTime + 0.09) {
+      const t = w.next;
+      // vitesse : monte jusqu'à ×12 en tenant, retombe vite au relâchement
+      w.speed = w.release ? w.speed * Math.exp(-CH / 0.07) : 1.5 + 10.5 * (1 - Math.exp(-(t - w.start) / 0.9));
+      const step = w.speed * w.dir;
+      const from = this.pos0;
+      let to = from + (step * n) / this.rate;
+      const hitEnd = to <= 0 || to >= SECONDS;
+      to = Math.max(0, Math.min(SECONDS, to));
+      // un bout de mix lu en accéléré (ou à l'envers)
+      const buf = c.createBuffer(2, n, this.rate), L = buf.getChannelData(0), R = buf.getChannelData(1);
+      const anySolo = this.mix.some((m) => m.solo);
+      for (let tr = 0; tr < TRACKS; tr++) {
+        const m = this.mix[tr]!;
+        if (m.mute || (anySolo && !m.solo) || !this.blocks[tr]!.size) continue;
+        const gl = m.gain * Math.min(1, 1 - m.pan), gr = m.gain * Math.min(1, 1 + m.pan);
+        let blkNo = -1, data: Int16Array | null = null;
+        for (let i = 0; i < n; i++) {
+          const f = (from * this.rate) + i * step;
+          if (f < 0 || f >= SECONDS * this.rate) break;
+          const fi = Math.floor(f), b = Math.floor(fi / this.rate);
+          if (b !== blkNo) { blkNo = b; data = this.pcm(tr, b); }
+          if (!data) continue;
+          const o = (fi - b * this.rate) * 2;
+          L[i]! += (data[o]! / 32768) * gl; R[i]! += (data[o + 1]! / 32768) * gr;
+        }
+      }
+      const fade = Math.min(64, n >> 2);
+      for (let i = 0; i < fade; i++) { const k = i / fade; L[i]! *= k; R[i]! *= k; L[n - 1 - i]! *= k; R[n - 1 - i]! *= k; }
+      const src = c.createBufferSource(); src.buffer = buf; src.connect(w.out); src.start(t);
+      // le moteur suit la vitesse ; le son s'éclaircit en accélérant
+      w.band.frequency.setTargetAtTime(220 + w.speed * 90, t, 0.03);
+      w.whine.frequency.setTargetAtTime(45 + w.speed * 16, t, 0.03);
+      w.lp.frequency.setTargetAtTime(1800 + w.speed * 220, t, 0.03);
+      this.pos0 = to;
+      w.next += CH;
+      if (hitEnd || (w.release && w.speed < 0.25)) { this.windEnd(t + CH); return; }
+    }
+    this.emit();
+  }
+
+  private windEnd(at: number) {
+    const w = this.wind!;
+    clearInterval(w.timer);
+    w.motor.gain.setTargetAtTime(0, at, 0.02);
+    w.noise.stop(at + 0.15); w.whine.stop(at + 0.15);
+    setTimeout(() => { w.out.disconnect(); w.motor.disconnect(); }, 400);
+    this.wind = null;
+    this.windDir = 0;
+    setTimeout(() => { this.clunk(0.18); if (w.resume) void this.play(); this.emit(); }, Math.max(0, (at - this.ctx.currentTime) * 1000));
+    this.emit();
+  }
 
   // -- synchro avec l'OP-Z ---------------------------------------------------------------------------------------
 
