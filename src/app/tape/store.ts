@@ -32,7 +32,7 @@ async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectS
 
 export const blockKey = (track: number, block: number) => `${track}:${block}`;
 
-export interface TapeMix { gain: number; pan: number; mute: boolean; solo: boolean }
+export interface TapeMix { gain: number; pan: number; mute: boolean; solo: boolean; eq?: import('../../core/eq').Eq }
 export interface TapeMeta { rate: number; mix: TapeMix[]; origin?: number; syncMs?: number; cues?: number[]; loop?: [number, number] | null; loopOn?: boolean; cueNames?: Record<string, string>; cuts?: number[][] }
 
 export const loadMeta = () => tx<TapeMeta | undefined>(META, 'readonly', (s) => s.get('tape'));

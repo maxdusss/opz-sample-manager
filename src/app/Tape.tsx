@@ -1,9 +1,10 @@
 // L'onglet « tape » : un magnéto 4 pistes stéréo de 5 minutes, comme la bande de l'OP-1, qui enregistre la sortie
 // audio de l'OP-Z. Le moteur est dans tape/engine.ts.
 //   espace : lecture / arrêt · R : enregistrer · clic sur la bande : y placer la tête
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { setOpzJog, setOpzDoubleStop, setOpzNudger, requestOpzPlay, getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
 import { gridOffset, onsets } from '../core/onsets';
+import { flatEq, isFlat } from '../core/eq';
 import { wav16 } from './tape/engine';
 import { L } from '../i18n';
 import { download } from './backups';
@@ -152,6 +153,22 @@ interface Clip { from: number; data: Int16Array[]; frames: number }
 type Drag =
   | { kind: 'select'; t: number; s: number; x: number; y: number; moved: boolean }
   | { kind: 'move'; base: Sel; t: number; s: number; raw?: number; x: number; y: number; moved: boolean; dupe: boolean; dt: number; ds: number };
+
+/** La courbe de l'égaliseur d'une piste, de 20 Hz à 20 kHz, ±12 dB. */
+function EqCurve({ engine, track, version }: { engine: TapeEngine; track: number; version: number }) {
+  const W = 220, H = 64, N = 110;
+  const freqs = useMemo(() => Float32Array.from({ length: N }, (_, i) => 20 * 1000 ** (i / (N - 1))), []);
+  const db = useMemo(() => engine.eqResponse(track, freqs), [engine, track, version, freqs]);
+  const y = (v: number) => H / 2 - (Math.max(-15, Math.min(15, v)) / 15) * (H / 2 - 3);
+  const d = Array.from(db, (v, i) => `${i ? 'L' : 'M'} ${((i / (N - 1)) * W).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="tape-eqcurve" aria-hidden="true">
+      {[100, 1000, 10000].map((f) => { const x = (Math.log10(f / 20) / 3) * W; return <line key={f} x1={x} x2={x} y1={0} y2={H} />; })}
+      <line x1={0} x2={W} y1={H / 2} y2={H / 2} />
+      <path d={d} />
+    </svg>
+  );
+}
 
 const SPANS = [300, 60, 20] as const;
 
@@ -307,7 +324,8 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
   }, [engine, sel]);
 
   // -- bounce et envoi ------------------------------------------------------------------------------------------------
-  const [panel, setPanel] = useState<'bounce' | 'send' | null>(null);
+  const [panel, setPanel] = useState<'bounce' | 'send' | 'eq' | null>(null);
+  const [eqTrack, setEqTrack] = useState(0);
   const [bFrom, setBFrom] = useState<number[]>([0, 1]);
   const [bTo, setBTo] = useState(3);
   const [bClear, setBClear] = useState(true);
@@ -758,6 +776,31 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
           </div>
         );
       })()}
+      {panel === 'eq' && (() => {
+        const e = engine.mix[eqTrack]!.eq ?? flatEq();
+        const knob = (label: string, key: 'low' | 'mid' | 'high', hint: string) => (
+          <label className="tape-eqk" title={hint}>
+            <span className="label">{label} <b>{e[key] > 0 ? '+' : ''}{e[key].toFixed(1)} dB</b></span>
+            <input type="range" min={-12} max={12} step={0.1} value={e[key]} onChange={(ev) => engine.setEq(eqTrack, { [key]: Number(ev.target.value) })}
+              onDoubleClick={() => engine.setEq(eqTrack, { [key]: 0 })} aria-label={L(`${label} de la piste ${eqTrack + 1}`, `Track ${eqTrack + 1} ${label}`)} />
+          </label>
+        );
+        return (
+          <div className="row tape-panel tape-eq">
+            <span className="label"><b>EQ {L('piste', 'track')} {eqTrack + 1}</b></span>
+            <EqCurve engine={engine} track={eqTrack} version={version} />
+            {knob(L('grave', 'low'), 'low', L('plateau sous 200 Hz (double-clic : 0)', 'shelf below 200 Hz (double-click: 0)'))}
+            {knob(L('médium', 'mid'), 'mid', L('cloche autour de la fréquence choisie (double-clic : 0)', 'bell around the chosen frequency (double-click: 0)'))}
+            <label className="tape-eqk">
+              <span className="label">{L('fréquence', 'frequency')} <b>{e.midF >= 1000 ? `${(e.midF / 1000).toFixed(1)} kHz` : `${Math.round(e.midF)} Hz`}</b></span>
+              <input type="range" min={Math.log10(100)} max={Math.log10(8000)} step={0.005} value={Math.log10(e.midF)}
+                onChange={(ev) => engine.setEq(eqTrack, { midF: 10 ** Number(ev.target.value) })} aria-label={L(`Fréquence du médium de la piste ${eqTrack + 1}`, `Track ${eqTrack + 1} mid frequency`)} />
+            </label>
+            {knob(L('aigu', 'high'), 'high', L('plateau au-dessus de 4 kHz (double-clic : 0)', 'shelf above 4 kHz (double-click: 0)'))}
+            <button type="button" className="btn small ghost" disabled={isFlat(e)} onClick={() => engine.setEq(eqTrack, flatEq())}>{L('à plat', 'flat')}</button>
+          </div>
+        );
+      })()}
       {panel === 'send' && (() => {
         const sc = scope();
         return (
@@ -855,6 +898,9 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
                 <input type="range" min={-1} max={1} step={0.01} value={m.pan} className="tape-pan" onChange={(e) => engine.setMix(t, { pan: Number(e.target.value) })}
                   onDoubleClick={() => engine.setMix(t, { pan: 0 })}
                   aria-label={L(`Panoramique de la piste ${t + 1}`, `Track ${t + 1} pan`)} title={L('pan (double-clic : centre)', 'pan (double-click: centre)')} />
+                <button type="button" className={`chip tape-eqbtn ${!isFlat(m.eq) ? 'on' : ''} ${panel === 'eq' && eqTrack === t ? 'open' : ''}`}
+                  aria-pressed={panel === 'eq' && eqTrack === t} onClick={() => { if (panel === 'eq' && eqTrack === t) setPanel(null); else { setEqTrack(t); setPanel('eq'); } }}
+                  aria-label={L(`Égaliseur de la piste ${t + 1}`, `Track ${t + 1} EQ`)} title={L('égaliseur (grave, médium, aigu)', 'EQ (low, mid, high)')}>EQ</button>
                 <button type="button" className="chip" disabled={!has} onClick={() => void guard(async () => download(`chumz tape ${t + 1} ${stamp()}.${format}`, await engine.exportTrack(t, format), `audio/${format}`))}
                   aria-label={L(`Exporter la piste ${t + 1}`, `Export track ${t + 1}`)} title={L(`exporter en .${format}`, `export as .${format}`)}>⤓</button>
                 <button type="button" className="chip" disabled={!has} onClick={() => { if (confirm(L(`Effacer la piste ${t + 1} ?`, `Erase track ${t + 1}?`))) engine.clearTrack(t); }}

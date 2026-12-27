@@ -10,6 +10,7 @@
 // temps (overdub). Chaque prise peut être annulée.
 
 import { decodeFlac, encodeFlac } from '../../core/flac';
+import { EQ_HIGH_F, EQ_LOW_F, EQ_MID_Q, EqProcessor, flatEq, isFlat, type Eq } from '../../core/eq';
 import { type Motion, endTime, segments, tapeAt } from './motion';
 import { type TapeMix, blockKey, clearAll, loadBlocks, loadMeta, putBlocks, saveMeta } from './store';
 
@@ -111,6 +112,7 @@ export class TapeEngine {
   loop: [number, number] | null = null;
   loopOn = false;
   private gains: GainNode[] = [];
+  private eqs: [BiquadFilterNode, BiquadFilterNode, BiquadFilterNode][] = [];
   private pans: StereoPannerNode[] = [];
   private master: GainNode;
   private scheduled = new Map<string, AudioBufferSourceNode>();
@@ -140,8 +142,14 @@ export class TapeEngine {
     this.master.connect(ctx.destination);
     for (let t = 0; t < TRACKS; t++) {
       const g = ctx.createGain(), p = ctx.createStereoPanner();
+      // égaliseur : plateau grave, cloche médium, plateau aigu, puis volume et pan
+      const lo = ctx.createBiquadFilter(), mid = ctx.createBiquadFilter(), hi = ctx.createBiquadFilter();
+      lo.type = 'lowshelf'; lo.frequency.value = EQ_LOW_F; lo.gain.value = 0;
+      mid.type = 'peaking'; mid.frequency.value = 1000; mid.Q.value = EQ_MID_Q; mid.gain.value = 0;
+      hi.type = 'highshelf'; hi.frequency.value = EQ_HIGH_F; hi.gain.value = 0;
+      lo.connect(mid).connect(hi).connect(g);
       g.connect(p).connect(this.master);
-      this.gains.push(g); this.pans.push(p);
+      this.gains.push(g); this.pans.push(p); this.eqs.push([lo, mid, hi]);
     }
   }
 
@@ -680,9 +688,9 @@ export class TapeEngine {
     if (n <= 0 || !from.length) return;
     const out = new Float32Array(n * 2);
     for (const t of from) {
-      const m = this.mix[t]!, x = this.readRange(t, f0, n);
+      const m = this.mix[t]!, x = this.eqRange(t, f0, n);
       const gl = m.gain * Math.min(1, 1 - m.pan), gr = m.gain * Math.min(1, 1 + m.pan);
-      for (let i = 0; i < n; i++) { out[2 * i] += (x[2 * i]! / 32768) * gl; out[2 * i + 1] += (x[2 * i + 1]! / 32768) * gr; }
+      for (let i = 0; i < n; i++) { out[2 * i] += x[2 * i]! * gl; out[2 * i + 1] += x[2 * i + 1]! * gr; }
     }
     const pcm = new Int16Array(n * 2);
     for (let i = 0; i < pcm.length; i++) pcm[i] = Math.round(clamp1(out[i]!) * 32767);
@@ -691,7 +699,8 @@ export class TapeEngine {
       write(to, f0, pcm, n);
     });
     // la piste de destination joue maintenant le mix : ses réglages reviennent au neutre
-    if (!from.includes(to) || from.length > 1) this.setMix(to, { gain: 1, pan: 0 });
+    if (!from.includes(to) || from.length > 1) this.setMix(to, { gain: 1, pan: 0, eq: flatEq() });
+    else this.setMix(to, { eq: flatEq() });
   }
 
   /** Le son de [s0, s1] en mono 44,1 kHz (pour le sampler, les kits et synth) : les pistes données, mixées. */
@@ -700,8 +709,8 @@ export class TapeEngine {
     if (n <= 0) return new Float32Array(0);
     const mono = new Float32Array(n);
     for (const t of tracks) {
-      const m = this.mix[t]!, x = this.readRange(t, f0, n);
-      for (let i = 0; i < n; i++) mono[i] += ((x[2 * i]! + x[2 * i + 1]!) / 65536) * m.gain;
+      const m = this.mix[t]!, x = this.eqRange(t, f0, n);
+      for (let i = 0; i < n; i++) mono[i] += ((x[2 * i]! + x[2 * i + 1]!) / 2) * m.gain;
     }
     if (this.rate === target) return mono;
     const len = Math.floor((n * target) / this.rate), out = new Float32Array(len), k = this.rate / target;
@@ -714,9 +723,9 @@ export class TapeEngine {
     const f0 = Math.round(s0 * this.rate), n = Math.round(s1 * this.rate) - f0;
     const out = new Float32Array(Math.max(0, n) * 2);
     for (const t of tracks) {
-      const m = this.mix[t]!, x = this.readRange(t, f0, n);
+      const m = this.mix[t]!, x = this.eqRange(t, f0, n);
       const gl = m.gain * Math.min(1, 1 - m.pan), gr = m.gain * Math.min(1, 1 + m.pan);
-      for (let i = 0; i < n; i++) { out[2 * i] += (x[2 * i]! / 32768) * gl; out[2 * i + 1] += (x[2 * i + 1]! / 32768) * gr; }
+      for (let i = 0; i < n; i++) { out[2 * i] += x[2 * i]! * gl; out[2 * i + 1] += x[2 * i + 1]! * gr; }
     }
     const pcm = new Int16Array(out.length);
     for (let i = 0; i < out.length; i++) pcm[i] = Math.round(clamp1(out[i]!) * 32767);
@@ -783,7 +792,7 @@ export class TapeEngine {
           const src = this.ctx.createBufferSource();
           src.buffer = this.bufferFor(t, b, data, m.rate < 0);
           src.playbackRate.value = speed;
-          src.connect(this.gains[t]!);
+          src.connect(this.eqs[t]![0]);
           src.start(ts, off, dur);
           src.onended = () => { if (this.scheduled.get(k) === src) this.scheduled.delete(k); };
           this.scheduled.set(k, src);
@@ -1127,7 +1136,30 @@ export class TapeEngine {
     for (let t = 0; t < TRACKS; t++) {
       this.gains[t]!.gain.value = this.mix[t]!.gain;
       this.pans[t]!.pan.value = this.mix[t]!.pan;
+      const e = this.mix[t]!.eq ?? flatEq(), [lo, mid, hi] = this.eqs[t]!, now = this.ctx.currentTime;
+      lo.gain.setTargetAtTime(e.low, now, 0.01);
+      mid.gain.setTargetAtTime(e.mid, now, 0.01);
+      mid.frequency.setTargetAtTime(e.midF, now, 0.01);
+      hi.gain.setTargetAtTime(e.high, now, 0.01);
     }
+  }
+
+  setEq(t: number, e: Partial<Eq>) { this.setMix(t, { eq: { ...(this.mix[t]!.eq ?? flatEq()), ...e } }); }
+
+  /** La courbe de l'égaliseur d'une piste (dB) aux fréquences données. */
+  eqResponse(t: number, freqs: Float32Array<ArrayBuffer>): Float32Array {
+    const out = new Float32Array(freqs.length), mag = new Float32Array(freqs.length), ph = new Float32Array(freqs.length);
+    for (const f of this.eqs[t]!) { f.getFrequencyResponse(freqs, mag, ph); for (let i = 0; i < out.length; i++) out[i] += 20 * Math.log10(mag[i]!); }
+    return out;
+  }
+
+  /** Une piste en float stéréo sur [f0, f0 + n], passée par son égaliseur. */
+  private eqRange(t: number, f0: number, n: number): Float32Array {
+    const x = this.readRange(t, f0, n), out = new Float32Array(x.length);
+    for (let i = 0; i < x.length; i++) out[i] = x[i]! / 32768;
+    const e = this.mix[t]!.eq;
+    if (!isFlat(e)) new EqProcessor(e!, this.rate).process(out);
+    return out;
   }
 
   setArmed(t: number, on: boolean) {
@@ -1162,11 +1194,18 @@ export class TapeEngine {
       // le panoramique d'un StereoPannerNode sur une source stéréo
       const p = m.pan, x = p <= 0 ? p + 1 : p;
       const gl = Math.cos((x * Math.PI) / 2), gr = Math.sin((x * Math.PI) / 2);
-      for (const b of this.blocks[t]!.keys()) {
-        const blk = this.pcm(t, b)!;
+      // les blocs dans l'ordre, silences compris, pour que l'égaliseur garde son état d'un bloc à l'autre
+      const e = m.eq, eqp = isFlat(e) ? null : new EqProcessor(e!, this.rate);
+      const last = Math.max(-1, ...this.blocks[t]!.keys());
+      const fb = new Float32Array(this.rate * 2);
+      for (let b = 0; b <= last && b * this.rate < n; b++) {
+        const blk = this.blocks[t]!.has(b) ? this.pcm(t, b)! : null;
+        if (!blk && !eqp) continue;
+        if (blk) for (let i = 0; i < fb.length; i++) fb[i] = blk[i]! / 32768; else fb.fill(0);
+        eqp?.process(fb);
         const o = b * this.rate * 2;
-        for (let i = 0; i < this.rate; i++) {
-          const l = blk[2 * i]! / 32768, r = blk[2 * i + 1]! / 32768;
+        for (let i = 0; i < this.rate && o + 2 * i < acc.length; i++) {
+          const l = fb[2 * i]!, r = fb[2 * i + 1]!;
           let ol: number, or: number;
           if (p <= 0) { ol = l + r * gl; or = r * gr; } else { ol = l * gl; or = r + l * gr; }
           acc[o + 2 * i] += ol * m.gain;

@@ -638,7 +638,7 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 @keyframes backup-slide { from { left: -25%; } to { left: 100%; } }
 
 /* -- tape ------------------------------------------------------------------------------------------------------ */
-.tape { --tape-ctl: 348px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.tape { --tape-ctl: 384px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .tape-head { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .tape-head h2 { margin: 0; }
 .tape-deck { display: flex; align-items: center; gap: 14px; }
@@ -722,3 +722,10 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .tape-cut::before { content: ''; position: absolute; top: 0; left: -4px; border: 3px solid transparent; border-top: 5px solid var(--ink); }
 .tape-lanes.scissors .tape-wave { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><text x='3' y='18' font-size='17'>✂</text></svg>") 6 12, crosshair; }
 .tape-status { margin: 2px 0 4px; min-height: 1.3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tape-eq { gap: 18px; justify-content: flex-start; }
+.tape-eqk { display: flex; flex-direction: column; gap: 2px; }
+.tape-eqk input { width: 120px; }
+.tape-eqcurve line { stroke: #ddd; stroke-width: 1; }
+.tape-eqcurve path { fill: none; stroke: var(--ink); stroke-width: 2; }
+.tape-eqbtn { font-size: 10px; padding: 0 4px; }
+.tape-eqbtn.open { outline: 2px solid #d01010; }
