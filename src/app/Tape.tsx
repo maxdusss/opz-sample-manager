@@ -657,7 +657,12 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
               <span className="tape-meter" aria-label={L('Niveau d’entrée', 'Input level')}><span style={{ width: `${Math.min(100, Math.round(engine.level * 100))}%` }} className={engine.level > 0.98 ? 'clip' : ''} /></span>
               <button type="button" className="btn small ghost" onClick={() => engine.closeInput()}>{L('fermer l’entrée', 'close input')}</button>
             </>
-            : <button type="button" className="btn small" onClick={() => void guard(() => engine.openInput())}>{L('écouter l’OP-Z', 'listen to the OP-Z')}</button>}
+            : <button type="button" className="btn small" onClick={() => void guard(() => engine.openInput())}>{L('brancher l’entrée', 'open the input')}</button>}
+          <button type="button" className={`chip ${engine.monitorOn ? 'on' : ''}`} aria-pressed={engine.monitorOn} onClick={() => void guard(() => engine.setMonitor(!engine.monitorOn))}
+            title={L('entendre l’OP-Z dans les haut-parleurs ou le casque de l’ordi (même depuis les autres onglets)', 'hear the OP-Z through the computer’s speakers or headphones (from the other tabs too)')}>
+            🔊 {L('entendre l’OP-Z', 'hear the OP-Z')}</button>
+          {engine.monitorOn && <input type="range" min={0} max={1.5} step={0.01} value={engine.monitorLevel} className="tape-monvol"
+            onChange={(e) => engine.setMonitorLevel(Number(e.target.value))} aria-label={L('Volume de l’OP-Z', 'OP-Z volume')} />}
         </div>
       </div>
 

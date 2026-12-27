@@ -715,3 +715,4 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .tape-loop { position: absolute; top: 3px; height: 10px; background: repeating-linear-gradient(45deg, #bbb 0 3px, transparent 3px 6px); cursor: pointer; }
 .tape-loop.on { background: repeating-linear-gradient(45deg, var(--ink) 0 3px, transparent 3px 6px); }
 .tape-cue-name { position: absolute; top: 1px; font-size: 11px; color: #d01010; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.tape-monvol { width: 90px; }

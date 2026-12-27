@@ -174,6 +174,8 @@ export class TapeEngine {
     }
     e.applyMix();
     if (!meta) e.saveMeta();
+    // l'OP-Z qu'on entendait la dernière fois : on rebranche (Chrome se souvient de la permission)
+    if (e.monitorOn) void e.openInput().catch(() => { e.monitorOn = false; e.emit(); });
     return e;
   }
 
@@ -758,6 +760,38 @@ export class TapeEngine {
 
   // -- entrée ----------------------------------------------------------------------------------------------------
 
+  /** Entendre l'OP-Z dans les haut-parleurs de l'ordi (ce qui entre passe aussi à la sortie). */
+  monitorOn = localStorage.getItem('samplez-tape-monitor') === '1';
+  monitorLevel = Number(localStorage.getItem('samplez-tape-monitor-level') ?? 0.9);
+  private monGain: GainNode | null = null;
+
+  async setMonitor(on: boolean) {
+    this.monitorOn = on;
+    localStorage.setItem('samplez-tape-monitor', on ? '1' : '0');
+    if (on && !this.rec) await this.openInput();
+    this.routeMonitor();
+    this.emit();
+  }
+  setMonitorLevel(v: number) {
+    this.monitorLevel = Math.max(0, Math.min(1.5, v));
+    localStorage.setItem('samplez-tape-monitor-level', String(this.monitorLevel));
+    if (this.monGain) this.monGain.gain.setTargetAtTime(this.monitorLevel, this.ctx.currentTime, 0.02);
+    this.emit();
+  }
+  private routeMonitor() {
+    if (!this.source) return;
+    if (this.monitorOn && !this.monGain) {
+      this.monGain = this.ctx.createGain();
+      this.monGain.gain.value = this.monitorLevel;
+      this.source.connect(this.monGain).connect(this.ctx.destination);
+      void this.ctx.resume();
+    } else if (!this.monitorOn && this.monGain) {
+      this.monGain.disconnect();
+      try { this.source.disconnect(this.monGain); } catch { /* déjà */ }
+      this.monGain = null;
+    }
+  }
+
   /** L'entrée audio de l'OP-Z (sinon celle par défaut, signalée). */
   async openInput() {
     if (this.rec) return;
@@ -781,11 +815,13 @@ export class TapeEngine {
       if (e.data.data && e.data.start !== undefined) this.write(e.data.start, e.data.data);
     };
     this.source.connect(this.rec);
+    this.routeMonitor();
     this.emit();
   }
 
   closeInput() {
     if (this.state === 'rec') this.stop();
+    this.monGain?.disconnect(); this.monGain = null;
     this.source?.disconnect();
     this.rec?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());
