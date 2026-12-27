@@ -2,7 +2,7 @@
 // audio de l'OP-Z. Le moteur est dans tape/engine.ts.
 //   espace : lecture / arrêt · R : enregistrer · clic sur la bande : y placer la tête
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { setOpzNudger, requestOpzPlay, getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
+import { setOpzDoubleStop, setOpzNudger, requestOpzPlay, getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
 import { gridOffset, onsets } from '../core/onsets';
 import { wav16 } from './tape/engine';
 import { L } from '../i18n';
@@ -338,18 +338,42 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
     setPanel(null);
   };
 
-  // Les + et − de l'OP-Z déplacent la tête d'une mesure (ou d'un cue) au lieu de changer l'octave.
+  // Les + et − de l'OP-Z bobinent la bande comme les flèches, avec le son. L'OP-Z ne dit pas quand la touche est
+  // lâchée : un appui lance le bobinage, un autre appui l'arrête (l'autre touche change de sens). Si l'OP-Z répète
+  // les appuis quand on tient la touche, on bobine tant qu'ils arrivent et on s'arrête quand ils cessent.
   const [nudge, setNudge] = useState(() => localStorage.getItem('samplez-tape-nudge') === '1');
   useEffect(() => { localStorage.setItem('samplez-tape-nudge', nudge ? '1' : '0'); }, [nudge]);
   useEffect(() => {
     if (!engine || !nudge) return;
+    let last = 0, held = false, release = 0;
     setOpzNudger((dir) => {
       if (engine.state === 'rec') return;
-      const g = gridRef.current, head = engine.position();
-      const to = g ? g.origin + (dir > 0 ? Math.floor((head - g.origin) / g.bar + 1e-3) + 1 : Math.ceil((head - g.origin) / g.bar - 1e-3) - 1) * g.bar : head + dir;
-      engine.seek(Math.max(0, Math.min(SECONDS, to)));
+      const now = performance.now(), gap = now - last;
+      last = now;
+      clearTimeout(release);
+      if (engine.windDir === dir) {
+        if (gap < 350) { held = true; release = window.setTimeout(() => { engine.windRelease(); held = false; }, 400); return; }
+        engine.windRelease(); held = false; return;           // deuxième appui : stop
+      }
+      if (engine.windDir) {
+        // demi-tour : la bande ralentit, puis repart dans l'autre sens
+        engine.windRelease();
+        const again = () => { if (engine.windDir) window.setTimeout(again, 30); else engine.windStart(dir > 0 ? 1 : -1); };
+        window.setTimeout(again, 30);
+      }
+      else engine.windStart(dir > 0 ? 1 : -1);
+      held = false;
     });
-    return () => setOpzNudger(null);
+    // double stop sur l'OP-Z : retour au cue d'où on est parti (le dernier avant la tête), sinon au plus proche
+    setOpzDoubleStop(() => {
+      if (!engine.cues.length || engine.state === 'rec') return;
+      const head = engine.position();
+      const before = [...engine.cues].reverse().find((c) => c <= head + 0.01);
+      const to = before ?? engine.cues.reduce((a, c) => (Math.abs(c - head) < Math.abs(a - head) ? c : a));
+      if (engine.state !== 'stop') engine.stop();
+      engine.seek(to);
+    });
+    return () => { clearTimeout(release); setOpzNudger(null); setOpzDoubleStop(null); if (held) engine.windRelease(); };
   }, [engine, nudge]);
 
   /** Calibre la synchro sur un kick joué à chaque temps : la sélection, sinon la piste choisie, depuis la mesure 1. */
@@ -557,7 +581,7 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
         </div>
         <div className="row tape-sync">
           <button type="button" className={`chip ${nudge ? 'on' : ''}`} aria-pressed={nudge} onClick={() => setNudge(!nudge)}
-            title={L('les touches + et − de l’OP-Z avancent et reculent la tête d’une mesure (l’octave ne bouge pas) ; OP-Z connecté', 'the OP-Z’s + and − keys move the head a bar forward or back (the octave stays); OP-Z connected')}>{L('± de l’OP-Z', 'OP-Z ±')}</button>
+            title={L('+ et − de l’OP-Z : un appui bobine en avant ou en arrière avec le son de la bande, un autre appui arrête (l’octave ne bouge pas) · double stop : retour au cue · OP-Z connecté', 'the OP-Z’s + and −: one press winds forward or back with the tape sound, another press stops (the octave stays) · double stop: back to the cue · OP-Z connected')}>{L('contrôle depuis l’OP-Z', 'control from the OP-Z')}</button>
           <button type="button" className={`chip ${sync ? 'on' : ''}`} aria-pressed={sync} onClick={() => { if (sync) void engine.armWait(false); setSync(!sync); }}
             title={L('le tape part et s’arrête avec l’OP-Z', 'the tape starts and stops with the OP-Z')}>{L('synchro OP-Z', 'OP-Z sync')}</button>
           {sync && <span className={`label ${linked ? '' : 'warn'}`}>

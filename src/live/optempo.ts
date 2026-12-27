@@ -50,6 +50,16 @@ export const wantsOpzNudge = () => !!nudger;
 /** L'OP-Z a changé d'octave de `dir` ; true si le tape s'en est servi (l'octave est alors remise comme avant). */
 export function noteOpzNudge(dir: number): boolean { if (!nudger) return false; nudger(dir); return true; }
 
+// Double appui sur stop : l'OP-Z renvoie une $03 « arrêté » au second appui, peu après l'arrêt.
+let stopAt = -1e9;
+let doubleStop: (() => void) | null = null;
+export function setOpzDoubleStop(f: (() => void) | null) { doubleStop = f; }
+/** Une $03 sans le bit de lecture est arrivée (`changed` : c'était l'arrêt lui-même). */
+export function noteOpzStopFrame(changed: boolean, at = performance.now()) {
+  if (changed) { stopAt = at; return; }
+  if (at - stopAt < 900) { stopAt = -1e9; doubleStop?.(); }
+}
+
 // -- lien : l'onglet écran garde sa session ouverte tant que le tape en a besoin -------------------------------------
 
 let want = false, linked = false;
