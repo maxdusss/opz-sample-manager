@@ -780,7 +780,19 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
             <span key={`n${i}`} className="tape-cue-name" style={{ left: `calc(${((c - v0) / span) * 100}% + 10px)` }}>{engine.cueName(i)}</span>
           ))}
         </div>
-        <div className="tape-ruler" aria-hidden="true">
+        <div className="tape-ruler" aria-hidden="true" title={L('clic : placer la tête · glisser : promener la tête · Maj : sans calage', 'click: move the head · drag: scrub the head · Shift: no snapping')}
+          onPointerDown={(e) => {
+            if (e.button !== 0 || engine.state === 'rec') return;
+            e.preventDefault(); e.stopPropagation();
+            const el = e.currentTarget, r = el.getBoundingClientRect();
+            el.setPointerCapture(e.pointerId);
+            const at = (ev: { clientX: number; shiftKey: boolean }) =>
+              snap(Math.max(0, Math.min(SECONDS, v0 + ((ev.clientX - r.left) / r.width) * span)), ev.shiftKey);
+            engine.seek(at(e));
+            const mv = (ev: PointerEvent) => engine.seek(at(ev));
+            const done = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', done); el.removeEventListener('pointercancel', done); };
+            el.addEventListener('pointermove', mv); el.addEventListener('pointerup', done); el.addEventListener('pointercancel', done);
+          }}>
           {grid ? (() => {
             // Numéros de mesure : une étiquette sur 1, 2, 4, 8… mesures selon la place.
             const barPx = (grid.bar / span) * 1000;
