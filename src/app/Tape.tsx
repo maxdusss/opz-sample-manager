@@ -40,7 +40,7 @@ function tangent(px: number, py: number, cx: number, cy: number, r: number, side
 const pad = (n: number) => String(Math.floor(n)).padStart(2, '0');
 
 /** Le magnéto dessiné : deux bobines, la bande qui passe par les galets et la tête, le compteur et le niveau. */
-function Deck({ pos, state, level, armed, recorded }: { pos: number; state: string; level: number; armed: number[]; recorded: number }) {
+function Deck({ pos, state, level, armed, recorded, cues }: { pos: number; state: string; level: number; armed: number[]; recorded: number; cues: number[] }) {
   const W = 640, H = 330;
   const LR = { x: 165, y: 112 }, RR = { x: 475, y: 112 };
   // la galette : pleine à gauche au début de la bande, pleine à droite à la fin
@@ -95,6 +95,9 @@ function Deck({ pos, state, level, armed, recorded }: { pos: number; state: stri
         <line x1={0} y1={0} x2={W - 48} y2={0} className="deck-line thin" />
         <line x1={0} y1={0} x2={((W - 48) * recorded) / SECONDS} y2={0} className="deck-line" />
         {[0, 1, 2, 3, 4, 5].map((m) => <line key={m} x1={((W - 48) * m) / 5} y1={-6} x2={((W - 48) * m) / 5} y2={0} className="deck-line thin" />)}
+        {cues.map((c, i) => <g key={i} transform={`translate(${((W - 48) * c) / SECONDS} 0)`}>
+          <path d="M -3.5 -12 L 3.5 -12 L 0 -6 Z" className="deck-cue" />
+        </g>)}
         <circle cx={((W - 48) * pos) / SECONDS} cy={0} r={4} className={rec ? 'deck-rec on' : 'deck-fill'} />
       </g>
     </svg>
@@ -247,6 +250,8 @@ export function Tape({ active }: { active: boolean }) {
   // Le play de l'OP-Z part la bande à la prochaine mesure (grille allumée) ou là où est la tête ; son stop l'arrête.
   const arrow = useRef<{ key: string; dir: number; timer: number } | null>(null);
   const gridRef = useRef(grid);
+  const snapRef = useRef(snap);
+  snapRef.current = snap;
   gridRef.current = grid;
   useEffect(() => {
     if (!engine) return;
@@ -333,6 +338,16 @@ export function Tape({ active }: { active: boolean }) {
       else if (e.key === 'Backspace' || e.key === 'Delete') { if (sel) { e.preventDefault(); erase(); } }
       else if (e.key === 'Escape') setSel(null);
       else if (k === 'g') { e.preventDefault(); setGridName((g) => (g === 'off' ? (localStorage.getItem('samplez-tape-grid-last') as GridName) || '1/4' : (localStorage.setItem('samplez-tape-grid-last', g), 'off'))); }
+      else if (k === 'm') { e.preventDefault(); engine.toggleCue(snapRef.current(engine.position())); }
+      else if (/^[1-9]$/.test(e.key)) {
+        const c = engine.cues[Number(e.key) - 1];
+        if (c !== undefined && engine.state !== 'rec') { e.preventDefault(); engine.seek(c); }
+      }
+      else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && e.shiftKey) {
+        e.preventDefault();
+        const c = engine.nextCue(engine.position(), e.key === 'ArrowRight' ? 1 : -1);
+        if (c !== null && engine.state !== 'rec') engine.seek(c);
+      }
       else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && engine.state !== 'rec') {
         e.preventDefault();
         if (e.repeat || arrow.current) return;
@@ -434,7 +449,7 @@ export function Tape({ active }: { active: boolean }) {
   return (
     <section className="tape" aria-label="tape">
       <div className="tape-head">
-        <Deck pos={pos} state={engine.state} level={engine.inputOpen ? engine.level : 0} armed={[...engine.armed]} recorded={used} />
+        <Deck pos={pos} state={engine.state} level={engine.inputOpen ? engine.level : 0} armed={[...engine.armed]} recorded={used} cues={engine.cues} />
         <div className="row tape-transport">
           <button type="button" className="btn" onClick={() => engine.rewind()} aria-label={L('Rembobiner', 'Rewind')} title={L('rembobiner', 'rewind')}>⏮</button>
           <button type="button" className={`btn ${engine.state === 'play' ? 'primary' : ''}`} onClick={playStop}
@@ -483,6 +498,11 @@ export function Tape({ active }: { active: boolean }) {
         <button type="button" className="btn small" disabled={!clip} onClick={paste} title="⌘V">{L('coller', 'paste')}</button>
         <button type="button" className="btn small" disabled={!sel} onClick={duplicate} title="⌘D">{L('dupliquer', 'duplicate')}</button>
         <button type="button" className="btn small ghost" disabled={!sel} onClick={erase} title="⌫">{L('effacer', 'delete')}</button>
+        <span className="row tape-cuebar" role="group" aria-label="cues">
+          <button type="button" className="btn small" onClick={() => engine.toggleCue(snap(engine.position()))} disabled={engine.cues.length >= 9 && !engine.cues.some((c) => Math.abs(c - snap(engine.position())) < 0.05)}
+            title={L('M : poser ou enlever un cue à la tête', 'M: add or remove a cue at the head')}>{L('+ cue', '+ cue')}</button>
+          {engine.cues.length > 0 && <button type="button" className="btn small ghost" onClick={() => { if (confirm(L('Enlever tous les cues ?', 'Remove all cues?'))) engine.clearCues(); }}>{L('enlever les cues', 'clear cues')}</button>}
+        </span>
         <span className="row tape-grid" role="group" aria-label={L('Grille', 'Grid')}>
           <span className="label">{L('grille', 'grid')}</span>
           {GRIDS.map((g) => <button key={g} type="button" className={`chip ${gridName === g ? 'on' : ''}`} aria-pressed={gridName === g} onClick={() => setGridName(g)}
@@ -506,6 +526,34 @@ export function Tape({ active }: { active: boolean }) {
         </span>
       </div>
       <div className="tape-lanes" ref={lanesRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setGhost(null); }}>
+        <div className="tape-cues" onPointerDown={(e) => e.stopPropagation()}>
+          {engine.cues.map((c, i) => c >= v0 && c <= v0 + span && (
+            <button key={i} type="button" className="tape-cue" style={{ left: `${((c - v0) / span) * 100}%` }}
+              aria-label={L(`Cue ${i + 1} à ${fmt(c)} (glisser : déplacer, Alt-clic : enlever)`, `Cue ${i + 1} at ${fmt(c)} (drag: move, Alt-click: remove)`)}
+              title={L(`cue ${i + 1} · ${fmt(c)} · touche ${i + 1} · glisser : déplacer · Alt-clic ou clic droit : enlever`, `cue ${i + 1} · ${fmt(c)} · key ${i + 1} · drag: move · Alt-click or right-click: remove`)}
+              onContextMenu={(e) => { e.preventDefault(); engine.removeCue(i); }}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                if (e.altKey) { engine.removeCue(i); return; }
+                const el = e.currentTarget, row = el.parentElement!.getBoundingClientRect();
+                el.setPointerCapture(e.pointerId);
+                let idx = i, moved = false;
+                const x0 = e.clientX;
+                const mv = (ev: PointerEvent) => {
+                  if (!moved && Math.abs(ev.clientX - x0) < 3) return;
+                  moved = true;
+                  const sec = v0 + ((ev.clientX - row.left) / row.width) * span;
+                  idx = engine.moveCue(idx, snapRef.current(sec, ev.shiftKey), false);
+                };
+                const done = () => {
+                  el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', done); el.removeEventListener('pointercancel', done);
+                  if (moved) engine.moveCue(idx, engine.cues[idx]!); else engine.seek(engine.cues[idx]!);
+                };
+                el.addEventListener('pointermove', mv); el.addEventListener('pointerup', done); el.addEventListener('pointercancel', done);
+              }}>{i + 1}</button>
+          ))}
+        </div>
         <div className="tape-ruler" aria-hidden="true">
           {grid ? (() => {
             // Numéros de mesure : une étiquette sur 1, 2, 4, 8… mesures selon la place.
@@ -547,6 +595,7 @@ export function Tape({ active }: { active: boolean }) {
               </div>
               <div className={`tape-track ${focus === t ? 'focus' : ''}`}>
                 <Lane peaks={engine.peaks[t]!} version={version} start={v0} span={span} grid={grid} />
+                {engine.cues.map((c, i) => c >= v0 && c <= v0 + span && <span key={`c${i}`} className="tape-cue-line" style={{ left: `${((c - v0) / span) * 100}%` }} />)}
                 {selBox(t) && <span className="tape-sel" style={selBox(t)!} />}
                 {ghostBox(t) && <span className={`tape-ghost ${ghost?.dupe ? 'dupe' : ''}`} style={ghostBox(t)!} />}
               </div>
@@ -570,8 +619,8 @@ export function Tape({ active }: { active: boolean }) {
           {(['flac', 'wav'] as const).map((f) => <button key={f} type="button" className={`chip ${format === f ? 'on' : ''}`} aria-pressed={format === f} onClick={() => setFormat(f)}>.{f}</button>)}
         </span>
         <button type="button" className="btn small ghost" disabled={!used} onClick={() => { if (confirm(L('Effacer toute la bande ? (4 pistes)', 'Erase the whole tape? (4 tracks)'))) void engine.clearTape(); }}>{L('effacer la bande', 'erase the tape')}</button>
-        <span className="label tape-help">{L('espace : lecture · R : enregistrer · ← → : tenir pour bobiner, taper pour sauter une mesure · clic sur la bande : placer la tête · G : grille · Maj : sans calage · glisser : sélectionner · glisser la sélection : déplacer (⌥ dupliquer) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z annuler · les pistes armées (●) reçoivent la sortie de l’OP-Z',
-          'space: play · R: record · ← →: hold to wind, tap to jump a bar · click the tape: move the head · G: grid · Shift: no snapping · drag: select · drag the selection: move (⌥ duplicate) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z undo · armed tracks (●) get the OP-Z’s output')}</span>
+        <span className="label tape-help">{L('espace : lecture · R : enregistrer · ← → : tenir pour bobiner, taper pour sauter une mesure · M : cue · 1–9 : aller à un cue · Maj ← → : cue précédent / suivant · clic sur la bande : placer la tête · G : grille · Maj : sans calage · glisser : sélectionner · glisser la sélection : déplacer (⌥ dupliquer) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z annuler · les pistes armées (●) reçoivent la sortie de l’OP-Z',
+          'space: play · R: record · ← →: hold to wind, tap to jump a bar · M: cue · 1–9: go to a cue · Shift ← →: previous / next cue · click the tape: move the head · G: grid · Shift: no snapping · drag: select · drag the selection: move (⌥ duplicate) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z undo · armed tracks (●) get the OP-Z’s output')}</span>
       </div>
     </section>
   );

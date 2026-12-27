@@ -76,6 +76,8 @@ export class TapeEngine {
   origin = 0;
   /** Le retard du message de lecture de l'OP-Z sur son son, en ms (calibré). */
   syncMs = 0;
+  /** Les cue points, en secondes de bande, dans l'ordre (9 au plus : touches 1 à 9). */
+  cues: number[] = [];
   /** En attente du play de l'OP-Z pour enregistrer. */
   waiting = false;
   /** La fenêtre d'enregistrement, en trames de bande : les paquets hors fenêtre sont ignorés. */
@@ -133,6 +135,7 @@ export class TapeEngine {
     if (meta?.mix?.length === TRACKS) e.mix = meta.mix.map((m) => ({ ...defaultMix(), ...m }));
     e.origin = meta?.origin ?? 0;
     e.syncMs = meta?.syncMs ?? 0;
+    e.cues = (meta?.cues ?? []).filter((c) => c >= 0 && c <= SECONDS).sort((a, b) => a - b).slice(0, 9);
     for (const [k, v] of await loadBlocks().catch(() => [])) {
       const [t, b] = k.split(':').map(Number) as [number, number];
       if (!(t >= 0 && t < TRACKS && b >= 0 && b < SECONDS)) continue;
@@ -428,7 +431,37 @@ export class TapeEngine {
 
   setOrigin(sec: number) { this.origin = Math.max(-SECONDS, Math.min(SECONDS, sec)); this.saveMeta(); this.emit(); }
   setSyncMs(ms: number) { this.syncMs = Math.max(-250, Math.min(400, Math.round(ms))); this.saveMeta(); this.emit(); }
-  private saveMeta() { void saveMeta({ rate: this.rate, mix: this.mix, origin: this.origin, syncMs: this.syncMs }); }
+  private saveMeta() { void saveMeta({ rate: this.rate, mix: this.mix, origin: this.origin, syncMs: this.syncMs, cues: this.cues }); }
+
+  // -- cue points ------------------------------------------------------------------------------------------------
+
+  /** Pose un cue (ou enlève celui qui est déjà là, à 50 ms près) ; renvoie son numéro, ou -1. */
+  toggleCue(pos: number): number {
+    const p = Math.max(0, Math.min(SECONDS, pos));
+    const near = this.cues.findIndex((c) => Math.abs(c - p) < 0.05);
+    if (near >= 0) { this.cues.splice(near, 1); this.saveMeta(); this.emit(); return -1; }
+    if (this.cues.length >= 9) return -1;
+    this.cues = [...this.cues, p].sort((a, b) => a - b);
+    this.saveMeta(); this.emit();
+    return this.cues.indexOf(p);
+  }
+  /** Déplace un cue ; renvoie son nouveau numéro (l'ordre suit la bande). */
+  moveCue(i: number, pos: number, save = true): number {
+    const p = Math.max(0, Math.min(SECONDS, pos));
+    const c = this.cues.slice(); c[i] = p; c.sort((a, b) => a - b);
+    this.cues = c;
+    if (save) this.saveMeta();
+    this.emit();
+    return c.indexOf(p);
+  }
+  removeCue(i: number) { this.cues.splice(i, 1); this.saveMeta(); this.emit(); }
+  clearCues() { this.cues = []; this.saveMeta(); this.emit(); }
+  /** Le cue suivant (dir 1) ou précédent (−1) depuis `pos` ; null s'il n'y en a pas. */
+  nextCue(pos: number, dir: number): number | null {
+    if (dir > 0) return this.cues.find((c) => c > pos + 0.01) ?? null;
+    for (let i = this.cues.length - 1; i >= 0; i--) if (this.cues[i]! < pos - 0.25) return this.cues[i]!;
+    return null;
+  }
 
   private tickPlay() {
     if (this.position() >= SECONDS) { this.stop(); return; }
@@ -709,6 +742,7 @@ export class TapeEngine {
     this.history = [];
     this.pos0 = 0;
     this.origin = 0;
+    this.cues = [];
     await clearAll();
     this.saveMeta();
     this.emit();

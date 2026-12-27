@@ -701,3 +701,10 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .tape-calib { text-align: center; margin: 2px 0 0; }
 .tape-rec.wait { animation: tape-blink 0.8s steps(2, start) infinite; }
 @keyframes tape-blink { to { color: transparent; } }
+.tape-cues { position: relative; height: 18px; margin-left: var(--tape-ctl); }
+.tape-cue { position: absolute; top: 0; transform: translateX(-50%); min-width: 16px; height: 16px; padding: 0 3px; border: 0; background: #d01010; color: #fff;
+  font: 600 10px/16px inherit; cursor: grab; clip-path: polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%); touch-action: none; }
+.tape-cue:active { cursor: grabbing; }
+.tape-cue-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed #d01010; opacity: 0.55; pointer-events: none; }
+.tape-cuebar { gap: 6px; align-items: center; margin-left: 12px; }
+.deck-cue { fill: #d01010; }
