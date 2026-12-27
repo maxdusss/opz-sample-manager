@@ -58,6 +58,56 @@ export function setOpzJog(track: number | null, f: ((dial: number, delta: number
 export const opzJogTrack = () => jogTrack;
 export function noteOpzJog(dial: number, delta: number) { jogger?.(dial, delta); }
 
+// -- apprendre une molette : on regarde quels octets bougent dans les messages de l'OP-Z pendant qu'on la tourne ------
+
+export interface JogSource { cmd: number; len: number; idx: number; key: number | null }
+const LEARN_KEY = 'samplez-tape-jog-learned';
+let learned: JogSource | null = (() => { try { return JSON.parse(localStorage.getItem(LEARN_KEY) ?? 'null') as JogSource | null; } catch { return null; } })();
+let learning: { prev: Map<string, Uint8Array>; hits: Map<string, { n: number; keys: Set<number> }>; frames: number } | null = null;
+const lastBySource = new Map<string, number>();
+export const learnedJog = () => learned;
+export function clearLearnedJog() { learned = null; localStorage.removeItem(LEARN_KEY); }
+export function startJogLearn() { learning = { prev: new Map(), hits: new Map(), frames: 0 }; }
+/** Fin de l'écoute : la source la plus active, ou null ; `frames` : combien de messages sont arrivés pendant l'écoute. */
+export function stopJogLearn(): { source: JogSource | null; frames: number; seen: string[] } {
+  const l = learning; learning = null;
+  if (!l) return { source: null, frames: 0, seen: [] };
+  let best: [string, { n: number; keys: Set<number> }] | null = null;
+  for (const e of l.hits) if (!best || e[1].n > best[1].n) best = e;
+  const seen = [...l.hits].sort((a, b) => b[1].n - a[1].n).slice(0, 5).map(([k, v]) => `${k}×${v.n}`);
+  if (!best || best[1].n < 3) return { source: null, frames: l.frames, seen };
+  const [cmd, len, idx] = best[0].split(':').map(Number) as [number, number, number];
+  const keys = [...best[1].keys];
+  learned = { cmd, len, idx, key: keys.length === 1 && idx !== 0 ? keys[0]! : null };
+  localStorage.setItem(LEARN_KEY, JSON.stringify(learned));
+  return { source: learned, frames: l.frames, seen };
+}
+
+/** Chaque message reçu de l'OP-Z passe ici (sauf les positions, qui bougent tout le temps en lecture). */
+export function noteOpzFrame(cmd: number, payload: Uint8Array) {
+  if (cmd === 0x05) return;
+  if (learning) {
+    learning.frames++;
+    const k = `${cmd}:${payload.length}`, prev = learning.prev.get(k);
+    if (prev) for (let i = 0; i < payload.length; i++) if (payload[i] !== prev[i]) {
+      const h = learning.hits.get(`${k}:${i}`) ?? { n: 0, keys: new Set<number>() };
+      h.n++; h.keys.add(payload[0]!);
+      learning.hits.set(`${k}:${i}`, h);
+    }
+    learning.prev.set(k, payload.slice());
+    return;
+  }
+  const s = learned;
+  if (!s || !jogger || cmd !== s.cmd || payload.length !== s.len || (s.key !== null && payload[0] !== s.key)) return;
+  if (s.cmd === 0x0e && s.key === jogTrack) return; // déjà pris par la piste « molettes du tape »
+  const id = `${cmd}:${s.key}`, v = payload[s.idx]!, was = lastBySource.get(id);
+  lastBySource.set(id, v);
+  if (was === undefined) return;
+  let d = v - was;
+  if (d > 127) d -= 256; else if (d < -128) d += 256;
+  if (d) jogger(0, d);
+}
+
 // Double appui sur stop : l'OP-Z renvoie une $03 « arrêté » au second appui, peu après l'arrêt.
 let stopAt = -1e9;
 let doubleStop: (() => void) | null = null;
@@ -73,7 +123,7 @@ export function noteOpzStopFrame(changed: boolean, at = performance.now()) {
 let want = false, linked = false;
 const linkListeners = new Set<() => void>();
 const ping = () => { for (const f of linkListeners) f(); };
-export const wantsOpzSession = () => want || !!nudger || jogTrack !== null;
+export const wantsOpzSession = () => want || !!nudger || jogTrack !== null || !!jogger;
 export function setWantOpzSession(on: boolean) { if (on !== want) { want = on; ping(); } }
 export const isOpzLinked = () => linked;
 export function setOpzLinked(on: boolean) { if (on !== linked) { linked = on; if (!on) noteOpzPlay(false); ping(); } }

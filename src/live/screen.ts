@@ -18,7 +18,7 @@
 // La session partage le port MIDI avec le service de fichiers : elle doit être arrêtée pendant un push ou un backup.
 
 import { zlibSync } from 'fflate';
-import { noteOpzJog, noteOpzNudge, noteOpzPlay, noteOpzStopFrame, opzJogTrack } from './optempo';
+import { noteOpzFrame, noteOpzJog, noteOpzNudge, noteOpzPlay, noteOpzStopFrame, opzJogTrack } from './optempo';
 
 /** La molette (0 verte, 1 bleue, 2 jaune, 3 rouge) de chaque octet du son, sur les pages de l'OP-Z. */
 const DIAL_OF: Record<number, number> = { 0: 0, 1: 1, 8: 2, 9: 3, 2: 0, 3: 1, 4: 2, 5: 3, 13: 0, 14: 1, 15: 2, 16: 3, 6: 0, 7: 1, 10: 2, 11: 3 };
@@ -301,6 +301,7 @@ export class ScreenSession {
 
   private async handle(f: { messageId: number; payload: Uint8Array }) {
     {
+      noteOpzFrame(f.messageId, f.payload);
       const was = this.seen.get(f.messageId);
       this.seen.set(f.messageId, { n: (was?.n ?? 0) + 1, len: f.payload.length, at: Date.now(),
         hex: Array.from(f.payload.subarray(0, 24), (b) => b.toString(16).padStart(2, '0')).join(' ') });

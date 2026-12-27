@@ -2,7 +2,7 @@
 // audio de l'OP-Z. Le moteur est dans tape/engine.ts.
 //   espace : lecture / arrêt · R : enregistrer · clic sur la bande : y placer la tête
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { setOpzJog, setOpzDoubleStop, setOpzNudger, requestOpzPlay, getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
+import { clearLearnedJog, learnedJog, startJogLearn, stopJogLearn, setOpzJog, setOpzDoubleStop, setOpzNudger, requestOpzPlay, getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
 import { gridOffset, onsets } from '../core/onsets';
 import { flatEq, isFlat } from '../core/eq';
 import { wav16 } from './tape/engine';
@@ -397,12 +397,31 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
 
   // Molettes de bande : tenir le bouton de la piste choisie sur l'OP-Z et tourner. Verte : mesures, bleue : temps (fin),
   // jaune : cues, rouge : vitesse. On entend un petit bout de son à chaque cran.
+  const [learnt, setLearnt] = useState(() => learnedJog());
+  const [learnMsg, setLearnMsg] = useState<string | null>(null);
+  const [learningNow, setLearningNow] = useState(false);
+  /** Apprendre la molette : 4 s pour la tourner, puis chumz garde l'octet qui a bougé le plus. */
+  const learn = () => {
+    setLearnMsg(null); setLearningNow(true);
+    startJogLearn();
+    window.setTimeout(() => {
+      const r = stopJogLearn();
+      setLearningNow(false);
+      setLearnt(r.source);
+      if (r.source) setLearnMsg(L(`Molette trouvée (message $${r.source.cmd.toString(16).padStart(2, '0')}, octet ${r.source.idx}) : elle fait tourner la bande à la main.`,
+        `Dial found (message $${r.source.cmd.toString(16).padStart(2, '0')}, byte ${r.source.idx}): it turns the tape by hand.`));
+      else if (!r.frames) setLearnMsg(L('Rien reçu de l’OP-Z pendant que tu tournais : sur cette piste, l’OP-Z n’envoie pas ses molettes à chumz. Essaie la piste motion ou une piste d’instrument vide.',
+        'Nothing came from the OP-Z while you turned: on this track the OP-Z doesn’t send its dials to chumz. Try the motion track or an empty instrument track.'));
+      else setLearnMsg(L(`Pas trouvé (${r.frames} messages, rien qui bouge assez) : réessaie en tournant plus longtemps, OP-Z à l’arrêt. ${r.seen.join(' · ')}`,
+        `Not found (${r.frames} messages, nothing moved enough): try again turning longer, OP-Z stopped. ${r.seen.join(' · ')}`));
+    }, 4000);
+  };
   const [jogTrack, setJogTrack] = useState<number>(() => Number(localStorage.getItem('samplez-tape-jog') ?? 14));
   useEffect(() => { localStorage.setItem('samplez-tape-jog', String(jogTrack)); }, [jogTrack]);
   useEffect(() => {
-    if (!engine || !nudge || jogTrack < 0) return;
+    if (!engine || !nudge || (jogTrack < 0 && !learnt)) return;
     let acc = [0, 0, 0, 0];
-    setOpzJog(jogTrack, (dial, d) => {
+    setOpzJog(jogTrack >= 0 ? jogTrack : null, (dial, d) => {
       if (engine.state === 'rec') return;
       const g = gridRef.current, beatS = g ? g.bar / 4 : 0.25;
       if (dial === 0) {
@@ -430,7 +449,7 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
       }
     });
     return () => setOpzJog(null, null);
-  }, [engine, nudge, jogTrack]);
+  }, [engine, nudge, jogTrack, learnt]);
 
   /** Calibre la synchro sur un kick joué à chaque temps : la sélection, sinon la piste choisie, depuis la mesure 1. */
   const calibrate = useCallback(() => {
@@ -668,6 +687,10 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
               <option value={15}>16 · motion</option>
               {['kick', 'snare', 'perc', 'sample', 'bass', 'lead', 'arp', 'chord', 'fx 1', 'fx 2'].map((n, i) => <option key={i} value={i}>{i + 1} · {n}</option>)}
             </select>
+            <button type="button" className={`btn small ${learningNow ? 'primary' : 'ghost'}`} disabled={learningNow || !linked} onClick={learn}
+              title={L('si les molettes ne font rien sur ta piste : clique, puis tourne la molette 4 secondes ; chumz apprend le message qu’elle envoie', 'if the dials do nothing on your track: click, then turn the dial for 4 seconds; chumz learns the message it sends')}>
+              {learningNow ? L('tourne la molette…', 'turn the dial…') : L('apprendre la molette', 'learn the dial')}</button>
+            {learnt && <button type="button" className="btn small ghost" onClick={() => { clearLearnedJog(); setLearnt(null); setLearnMsg(null); }}>{L('oublier', 'forget')}</button>}
           </>}
           <button type="button" className={`chip ${sync ? 'on' : ''}`} aria-pressed={sync} onClick={() => { if (sync) void engine.armWait(false); setSync(!sync); }}
             title={L('le tape part et s’arrête avec l’OP-Z', 'the tape starts and stops with the OP-Z')}>{L('synchro OP-Z', 'OP-Z sync')}</button>
@@ -688,6 +711,7 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
           </>}
         </div>
         {calib && <p className="label tape-calib">{calib}</p>}
+        {learnMsg && <p className="label tape-calib">{learnMsg}</p>}
         <div className="tape-input">
           {engine.inputOpen
             ? <>

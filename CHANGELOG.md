@@ -5,6 +5,7 @@
 ### New
 - **Tape.** A 4-track stereo tape recorder (5 minutes, like the OP-1's tape) that records the OP-Z's audio output over USB: punch-in recording on armed tracks while the others play, undo take, mute/solo/volume/pan, zoom, export each track or the mix.
 - **Tape editing, Premiere style.** Drag to select across tracks; copy, cut, paste at the playhead, duplicate, delete (⌘C ⌘X ⌘V ⌘D ⌫); drag a selection to move it, ⌥-drag to duplicate it; ⌘Z undoes takes and edits (30 steps).
+- **Learn the dial.** If the OP-Z's dials do nothing on the track you picked (the lights track may not send them), click "learn the dial" and turn it for 4 seconds: chumz finds the message it sends and uses it to turn the tape by hand, or tells you nothing came.
 - **An EQ on every tape track.** Low shelf (200 Hz), a mid bell you can move from 100 Hz to 8 kHz, high shelf (4 kHz), ±12 dB, with a curve; you hear it while playing, and bounce, sends and the mix export use it too.
 - **Arrow and scissors on the tape.** V / C switch tools. Arrow: click a clip (a stretch of sound between silences or cuts) to select it, drag it to move it, ⌥-drag to duplicate it; drag in empty space to select a range. Scissors: click a track to cut it there (Shift: all tracks), click a cut to remove it. The playhead now moves from the ruler.
 - **Hear the OP-Z in chumz.** "Hear the OP-Z" in the tape tab sends the OP-Z's USB audio to the computer's speakers or headphones, with its own volume; it keeps playing from the other tabs and comes back next time.
