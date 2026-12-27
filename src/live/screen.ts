@@ -18,7 +18,7 @@
 // La session partage le port MIDI avec le service de fichiers : elle doit être arrêtée pendant un push ou un backup.
 
 import { zlibSync } from 'fflate';
-import { noteOpzPlay } from './optempo';
+import { noteOpzNudge, noteOpzPlay } from './optempo';
 import {
   BANK_CHUNK, type Transport, project as proj, bankAckFrame, bankRequestFrame, concat, decodeFrame, decompress, frame,
   readU16le, soundFrame, stateSyncClientHello, u16le,
@@ -302,6 +302,17 @@ export class ScreenSession {
         }
         case 0x03:
           if (f.payload.length === 2) {
+            const prev = this.playRaw;
+            // + ou − sur l'OP-Z : l'octave change, la piste et la lecture non. Si le tape s'en sert, on remet l'octave.
+            if (prev && (prev[1]! & 0x1f) === (f.payload[1]! & 0x1f) && prev[0] !== f.payload[0]) {
+              const d = ((f.payload[0]! << 24) >> 24) - ((prev[0]! << 24) >> 24);
+              if (noteOpzNudge(Math.sign(d))) {
+                const back = Uint8Array.of(prev[0]!, f.payload[1]!);
+                this.playRaw = back;
+                void this.t.send(frame(0x03, back));
+                break;
+              }
+            }
             this.playRaw = f.payload.slice();
             const play = { playing: (f.payload[1]! & 0x10) !== 0, track: f.payload[1]! & 0x0f };
             if (play.playing !== this.state.play?.playing || play.track !== this.state.play?.track) {

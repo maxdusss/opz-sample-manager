@@ -41,12 +41,21 @@ export function setOpzPlayer(f: ((on: boolean) => Promise<void>) | null) { playe
 /** Demande à l'OP-Z de partir ou de s'arrêter ; false s'il n'y a pas de session pour l'envoyer. */
 export function requestOpzPlay(on: boolean): boolean { if (!player) return false; void player(on).catch(() => {}); return true; }
 
+// -- les touches + et − de l'OP-Z (elles changent l'octave, que la $03 renvoie) -----------------------------------------
+
+let nudger: ((dir: number) => void) | null = null;
+/** Le tape prend les + et − de l'OP-Z (null : il les laisse à l'octave). */
+export function setOpzNudger(f: ((dir: number) => void) | null) { nudger = f; ping(); }
+export const wantsOpzNudge = () => !!nudger;
+/** L'OP-Z a changé d'octave de `dir` ; true si le tape s'en est servi (l'octave est alors remise comme avant). */
+export function noteOpzNudge(dir: number): boolean { if (!nudger) return false; nudger(dir); return true; }
+
 // -- lien : l'onglet écran garde sa session ouverte tant que le tape en a besoin -------------------------------------
 
 let want = false, linked = false;
 const linkListeners = new Set<() => void>();
 const ping = () => { for (const f of linkListeners) f(); };
-export const wantsOpzSession = () => want;
+export const wantsOpzSession = () => want || !!nudger;
 export function setWantOpzSession(on: boolean) { if (on !== want) { want = on; ping(); } }
 export const isOpzLinked = () => linked;
 export function setOpzLinked(on: boolean) { if (on !== linked) { linked = on; if (!on) noteOpzPlay(false); ping(); } }

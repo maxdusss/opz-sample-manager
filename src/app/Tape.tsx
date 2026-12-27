@@ -2,7 +2,7 @@
 // audio de l'OP-Z. Le moteur est dans tape/engine.ts.
 //   espace : lecture / arrêt · R : enregistrer · clic sur la bande : y placer la tête
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { requestOpzPlay, getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
+import { setOpzNudger, requestOpzPlay, getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
 import { gridOffset, onsets } from '../core/onsets';
 import { wav16 } from './tape/engine';
 import { L } from '../i18n';
@@ -338,6 +338,20 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
     setPanel(null);
   };
 
+  // Les + et − de l'OP-Z déplacent la tête d'une mesure (ou d'un cue) au lieu de changer l'octave.
+  const [nudge, setNudge] = useState(() => localStorage.getItem('samplez-tape-nudge') === '1');
+  useEffect(() => { localStorage.setItem('samplez-tape-nudge', nudge ? '1' : '0'); }, [nudge]);
+  useEffect(() => {
+    if (!engine || !nudge) return;
+    setOpzNudger((dir) => {
+      if (engine.state === 'rec') return;
+      const g = gridRef.current, head = engine.position();
+      const to = g ? g.origin + (dir > 0 ? Math.floor((head - g.origin) / g.bar + 1e-3) + 1 : Math.ceil((head - g.origin) / g.bar - 1e-3) - 1) * g.bar : head + dir;
+      engine.seek(Math.max(0, Math.min(SECONDS, to)));
+    });
+    return () => setOpzNudger(null);
+  }, [engine, nudge]);
+
   /** Calibre la synchro sur un kick joué à chaque temps : la sélection, sinon la piste choisie, depuis la mesure 1. */
   const calibrate = useCallback(() => {
     if (!engine) return;
@@ -542,6 +556,8 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
           <span className="label tape-st">{(() => { const st = 12 * Math.log2(engine.speed); return `${st > 0.05 ? '+' : st < -0.05 ? '−' : ''}${Math.abs(st).toFixed(1)} st · ×${engine.speed.toFixed(2)}`; })()}</span>
         </div>
         <div className="row tape-sync">
+          <button type="button" className={`chip ${nudge ? 'on' : ''}`} aria-pressed={nudge} onClick={() => setNudge(!nudge)}
+            title={L('les touches + et − de l’OP-Z avancent et reculent la tête d’une mesure (l’octave ne bouge pas) ; OP-Z connecté', 'the OP-Z’s + and − keys move the head a bar forward or back (the octave stays); OP-Z connected')}>{L('± de l’OP-Z', 'OP-Z ±')}</button>
           <button type="button" className={`chip ${sync ? 'on' : ''}`} aria-pressed={sync} onClick={() => { if (sync) void engine.armWait(false); setSync(!sync); }}
             title={L('le tape part et s’arrête avec l’OP-Z', 'the tape starts and stops with the OP-Z')}>{L('synchro OP-Z', 'OP-Z sync')}</button>
           {sync && <span className={`label ${linked ? '' : 'warn'}`}>
