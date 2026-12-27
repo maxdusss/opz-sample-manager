@@ -378,7 +378,7 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
 
   // Molettes de bande : tenir le bouton de la piste choisie sur l'OP-Z et tourner. Verte : mesures, bleue : temps (fin),
   // jaune : cues, rouge : vitesse. On entend un petit bout de son à chaque cran.
-  const [jogTrack, setJogTrack] = useState<number>(() => Number(localStorage.getItem('samplez-tape-jog') ?? -1));
+  const [jogTrack, setJogTrack] = useState<number>(() => Number(localStorage.getItem('samplez-tape-jog') ?? 14));
   useEffect(() => { localStorage.setItem('samplez-tape-jog', String(jogTrack)); }, [jogTrack]);
   useEffect(() => {
     if (!engine || !nudge || jogTrack < 0) return;
@@ -619,8 +619,10 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
           {nudge && <>
             <span className="label">{L('molettes du tape : piste', 'tape dials: track')}</span>
             <select value={jogTrack} onChange={(e) => setJogTrack(Number(e.target.value))} aria-label={L('Piste dont les molettes promènent le tape', 'Track whose dials move the tape')}
-              title={L('choisis une piste vide : en tenant son bouton, ses molettes promènent la bande (son son revient comme avant)', 'pick an empty track: holding its button, its dials move the tape (its sound comes back as it was)')}>
+              title={L('sur cette piste, les molettes de l’OP-Z promènent la bande ; la piste lumières est idéale : elle ne fait aucun son', 'on this track, the OP-Z’s dials move the tape; the lights track is ideal: it makes no sound')}>
               <option value={-1}>{L('aucune', 'none')}</option>
+              <option value={14}>15 · {L('lumières (conseillé : aucun son)', 'lights (recommended: no sound)')}</option>
+              <option value={15}>16 · motion</option>
               {['kick', 'snare', 'perc', 'sample', 'bass', 'lead', 'arp', 'chord', 'fx 1', 'fx 2'].map((n, i) => <option key={i} value={i}>{i + 1} · {n}</option>)}
             </select>
           </>}
