@@ -81,6 +81,8 @@ export class TapeEngine {
   cues: number[] = [];
   /** Les noms des cues, par position (clé : position en ms). */
   cueNames: Record<string, string> = {};
+  /** Les coups de ciseaux, par piste (secondes) : ils séparent les clips. */
+  cuts: number[][] = Array.from({ length: TRACKS }, () => []);
   /** En attente du play de l'OP-Z pour enregistrer. */
   waiting = false;
   /** La fenêtre d'enregistrement, en trames de bande : les paquets hors fenêtre sont ignorés. */
@@ -157,6 +159,7 @@ export class TapeEngine {
     e.loop = meta?.loop ?? null;
     e.loopOn = !!meta?.loopOn && !!e.loop;
     e.cueNames = meta?.cueNames ?? {};
+    if (meta?.cuts?.length === TRACKS) e.cuts = meta.cuts.map((c) => [...c].sort((a, b) => a - b));
     e.cues = (meta?.cues ?? []).filter((c) => c >= 0 && c <= SECONDS).sort((a, b) => a - b).slice(0, 9);
     for (const [k, v] of await loadBlocks().catch(() => [])) {
       const [t, b] = k.split(':').map(Number) as [number, number];
@@ -601,7 +604,7 @@ export class TapeEngine {
   setOrigin(sec: number) { this.origin = Math.max(-SECONDS, Math.min(SECONDS, sec)); this.saveMeta(); this.emit(); }
   setSyncMs(ms: number) { this.syncMs = Math.max(-250, Math.min(400, Math.round(ms))); this.saveMeta(); this.emit(); }
   private saveMeta() {
-    void saveMeta({ rate: this.rate, mix: this.mix, origin: this.origin, syncMs: this.syncMs, cues: this.cues, loop: this.loop, loopOn: this.loopOn, cueNames: this.cueNames });
+    void saveMeta({ rate: this.rate, mix: this.mix, origin: this.origin, syncMs: this.syncMs, cues: this.cues, loop: this.loop, loopOn: this.loopOn, cueNames: this.cueNames, cuts: this.cuts });
   }
 
   // -- cue points ------------------------------------------------------------------------------------------------
@@ -627,6 +630,37 @@ export class TapeEngine {
     this.emit();
     return c.indexOf(p);
   }
+  /** Un coup de ciseaux sur une piste (ou l'enlève s'il y en a déjà un à 30 ms près). */
+  toggleCut(t: number, s: number) {
+    const c = this.cuts[t]!, near = c.findIndex((x) => Math.abs(x - s) < 0.03);
+    if (near >= 0) c.splice(near, 1); else { c.push(Math.max(0, Math.min(SECONDS, s))); c.sort((a, b) => a - b); }
+    this.saveMeta(); this.emit();
+  }
+  clearCuts() { this.cuts = Array.from({ length: TRACKS }, () => []); this.saveMeta(); this.emit(); }
+
+  /**
+   * Le clip sous `s` sur la piste `t` : le son continu autour (les silences de moins de 0,3 s n'en coupent pas),
+   * borné par les coups de ciseaux. null dans le silence.
+   */
+  clipAt(t: number, s: number): { s0: number; s1: number } | null {
+    const pk = this.peaks[t]!, thr = 0.012, gap = Math.round(0.3 * PEAKS);
+    const i = Math.floor(s * PEAKS);
+    if (i < 0 || i >= pk.length) return null;
+    const near = (j: number) => { for (let k = Math.max(0, j - 2); k <= Math.min(pk.length - 1, j + 2); k++) if (pk[k]! > thr) return true; return false; };
+    if (!near(i)) return null;
+    const cuts = this.cuts[t]!;
+    const left = [...cuts].reverse().find((c) => c <= s) ?? -1, right = cuts.find((c) => c > s) ?? Infinity;
+    let a = i, quiet = 0;
+    while (a > 0 && (a - 1) / PEAKS >= left) { if (pk[a - 1]! > thr) quiet = 0; else if (++quiet > gap) break; a--; }
+    // un bord dans le silence prend une case de marge (20 ms) pour ne pas rogner l'attaque
+    let s0 = left >= 0 && (a - 1) / PEAKS < left && quiet <= gap ? left : Math.max(left, (a + quiet - 1) / PEAKS);
+    let b = i; quiet = 0;
+    while (b < pk.length - 1 && (b + 1) / PEAKS < right) { if (pk[b + 1]! > thr) quiet = 0; else if (++quiet > gap) break; b++; }
+    let s1 = right !== Infinity && (b + 1) / PEAKS >= right && quiet <= gap ? right : Math.min(right, (b + 2 - quiet) / PEAKS);
+    s0 = Math.max(0, s0); s1 = Math.min(SECONDS, s1);
+    return s1 - s0 > 0.01 ? { s0, s1 } : null;
+  }
+
   removeCue(i: number) { delete this.cueNames[cueKey(this.cues[i]!)]; this.cues.splice(i, 1); this.saveMeta(); this.emit(); }
   cueName(i: number) { return this.cueNames[cueKey(this.cues[i] ?? -1)] ?? ''; }
   nameCue(i: number, name: string) {

@@ -717,3 +717,8 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .tape-cue-name { position: absolute; top: 1px; font-size: 11px; color: #d01010; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .tape-monvol { width: 90px; }
 .tape-ruler { cursor: pointer; touch-action: none; user-select: none; }
+.tape-tools { gap: 4px; margin-right: 10px; }
+.tape-cut { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--ink); pointer-events: none; }
+.tape-cut::before { content: ''; position: absolute; top: 0; left: -4px; border: 3px solid transparent; border-top: 5px solid var(--ink); }
+.tape-lanes.scissors .tape-wave { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><text x='3' y='18' font-size='17'>✂</text></svg>") 6 12, crosshair; }
+.tape-status { margin: 2px 0 4px; min-height: 1.3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
