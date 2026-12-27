@@ -228,6 +228,17 @@ export class ScreenSession {
     this.emit({ play: { playing: (next[1]! & 0x10) !== 0, track } });
   }
 
+  /**
+   * Expérimental : demande à l'OP-Z de partir ou de s'arrêter, avec la même `$03` (bit de lecture changé). Pas sûr que
+   * l'OP-Z l'accepte : on le saura à sa réponse (une `$03` qui revient avec la lecture changée).
+   */
+  async requestPlay(on: boolean) {
+    if (!this.state.connected) return;
+    const raw = this.playRaw ?? Uint8Array.of(0, this.playing ? 0x10 : 0);
+    const next = Uint8Array.of(raw[0]!, on ? raw[1]! | 0x10 : raw[1]! & ~0x10);
+    await this.t.send(frame(0x03, next));
+  }
+
   async setSound(track: number, values: readonly number[]) {
     await this.t.send(soundFrame(track, values));
   }

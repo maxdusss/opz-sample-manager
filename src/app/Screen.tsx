@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { setOpzLinked, setOpzTempo, subscribeOpzLink, wantsOpzSession } from '../live/optempo';
+import { setOpzLinked, setOpzPlayer, setOpzTempo, subscribeOpzLink, wantsOpzSession } from '../live/optempo';
 import { Scope } from './Scope';
 import { type Doc, project as proj } from '../vendor/opz-core/index.ts';
 import { CC_PARAMS, ScreenSession, type ScreenState, type SharedPort, ccToByte } from '../live/screen';
@@ -86,7 +86,8 @@ export function Screen({ active, port, plugs, demo, clockMs }: Props) {
     s.setPlaying(playingRef.current);
     port.attach({ pause: async () => { setPaused(true); await s.stop(); }, resume: () => { setPaused(false); s.start(); } });
     s.start();
-    return () => { port.detach(); session.current = null; setOpzLinked(false); void s.stop(); };
+    setOpzPlayer((on) => s.requestPlay(on));
+    return () => { port.detach(); session.current = null; setOpzPlayer(null); setOpzLinked(false); void s.stop(); };
   }, [active, tapeWants, port, demo, clockMs]);
 
   // Un nouveau projet sur l'OP-Z : relire la banque.

@@ -34,6 +34,13 @@ liveMidi.addEventListener('midi', (e) => {
   else if (m.kind === 'stop') noteOpzPlay(false);
 });
 
+// -- commande : le tape peut demander à l'OP-Z de partir (expérimental, par la session de l'onglet écran) -------------
+
+let player: ((on: boolean) => Promise<void>) | null = null;
+export function setOpzPlayer(f: ((on: boolean) => Promise<void>) | null) { player = f; }
+/** Demande à l'OP-Z de partir ou de s'arrêter ; false s'il n'y a pas de session pour l'envoyer. */
+export function requestOpzPlay(on: boolean): boolean { if (!player) return false; void player(on).catch(() => {}); return true; }
+
 // -- lien : l'onglet écran garde sa session ouverte tant que le tape en a besoin -------------------------------------
 
 let want = false, linked = false;

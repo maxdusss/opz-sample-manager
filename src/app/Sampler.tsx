@@ -11,6 +11,8 @@ interface Props {
   onToKit: (name: string, x: Int16Array) => void;
   /** Ouvrir le son dans l'éditeur synth (note de base, boucle). */
   onToSynth: (name: string, x: Int16Array) => void;
+  /** Un son qui arrive d'un autre onglet (le tape), en mono 44,1 kHz. */
+  incoming?: { name: string; x: Float32Array; nonce: number } | null;
 }
 
 const RATE = 44100;
@@ -34,7 +36,7 @@ const fmt = (s: number) => `${s.toFixed(2).replace('.', L(',', '.'))} s`;
 const semis = (p: number) => `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(2).replace('.', L(',', '.'))}`;
 const stamp = () => { const d = new Date(); return `sample ${String(d.getHours()).padStart(2, '0')}h${String(d.getMinutes()).padStart(2, '0')}`; };
 
-export function Sampler({ onToKit, onToSynth }: Props) {
+export function Sampler({ onToKit, onToSynth, incoming }: Props) {
   const [status, setStatus] = useState<'off' | 'armed' | 'rec'>('off');
   const [sourceKind, setSourceKind] = useState<'tab' | 'input' | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -183,6 +185,11 @@ export function Sampler({ onToKit, onToSynth }: Props) {
     setName(label);
     setNote(L(`${fmt(x.length / RATE)} enregistrées. Glisse sur la forme d’onde pour choisir la partie à garder.`, `${fmt(x.length / RATE)} recorded. Drag on the waveform to pick the part to keep.`));
   };
+
+  useEffect(() => {
+    if (incoming) load(incoming.x, incoming.name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incoming?.nonce]);
 
   const openFile = async (f: File | undefined) => {
     if (!f) return;

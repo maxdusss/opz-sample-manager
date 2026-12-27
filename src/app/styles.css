@@ -708,3 +708,10 @@ h1 { font-size: 30px; } h2 { font-size: 22px; }
 .tape-cue-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed #d01010; opacity: 0.55; pointer-events: none; }
 .tape-cuebar { gap: 6px; align-items: center; margin-left: 12px; }
 .deck-cue { fill: #d01010; }
+.tape-motion { gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.tape-speed { width: 160px; }
+.tape-st { min-width: 110px; font-variant-numeric: tabular-nums; }
+.tape-panel { gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 8px; border: 1px solid var(--ink); }
+.tape-loop { position: absolute; top: 3px; height: 10px; background: repeating-linear-gradient(45deg, #bbb 0 3px, transparent 3px 6px); cursor: pointer; }
+.tape-loop.on { background: repeating-linear-gradient(45deg, var(--ink) 0 3px, transparent 3px 6px); }
+.tape-cue-name { position: absolute; top: 1px; font-size: 11px; color: #d01010; font-weight: 600; white-space: nowrap; pointer-events: none; }

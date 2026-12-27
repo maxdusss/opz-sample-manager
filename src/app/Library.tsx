@@ -137,6 +137,36 @@ export function Library({ mode, onAddToKit, onToSynth }: Props) {
     }
   }, []);
 
+  // Un son envoyé par le tape : écrit en .wav dans un dossier « chumz tape » du premier dossier de la bibliothèque
+  // (Chrome demande la permission d'écrire), puis relu. Sans dossier : téléchargé.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { name, data, done } = (e as CustomEvent<{ name: string; data: Uint8Array<ArrayBuffer>; done: (msg: string) => void }>).detail;
+      const p = places.find((x) => access[x.id]) ?? places[0];
+      const download = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([data], { type: 'audio/wav' }));
+        a.download = name; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      };
+      if (!p) { download(); done(L('Aucun dossier dans la bibliothèque : le .wav est téléchargé (ajoute ton dossier de sons pour qu’il y aille directement).', 'No folder in the library: the .wav was downloaded (add your sounds folder so it goes there directly).')); return; }
+      // la demande de permission doit partir tout de suite, pendant le clic
+      const h = p.handle as FileSystemDirectoryHandle & { requestPermission(o: { mode: string }): Promise<PermissionState> };
+      void h.requestPermission({ mode: 'readwrite' }).then(async (perm) => {
+        if (perm !== 'granted') { download(); done(L(`Pas le droit d’écrire dans « ${p.name} » : le .wav est téléchargé.`, `No permission to write in “${p.name}”: the .wav was downloaded.`)); return; }
+        const dir = await h.getDirectoryHandle('chumz tape', { create: true });
+        const f = await dir.getFileHandle(name, { create: true });
+        const w = await f.createWritable();
+        await w.write(data); await w.close();
+        setAccess((a) => ({ ...a, [p.id]: true }));
+        void rescan(p, true);
+        done(L(`Enregistré dans « ${p.name}/chumz tape/${name} ».`, `Saved to “${p.name}/chumz tape/${name}”.`));
+      }).catch((err: Error) => { download(); done(L(`Écriture impossible (${err.message}) : le .wav est téléchargé.`, `Couldn’t write (${err.message}): the .wav was downloaded.`)); });
+    };
+    window.addEventListener('chumz:to-library', on);
+    return () => window.removeEventListener('chumz:to-library', on);
+  }, [places, access, rescan]);
+
   const addFolder = async () => {
     setNote(null);
     let handle: FileSystemDirectoryHandle;

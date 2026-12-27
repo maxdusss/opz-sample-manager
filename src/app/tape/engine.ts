@@ -10,6 +10,7 @@
 // temps (overdub). Chaque prise peut être annulée.
 
 import { decodeFlac, encodeFlac } from '../../core/flac';
+import { type Motion, endTime, segments, tapeAt } from './motion';
 import { type TapeMix, blockKey, clearAll, loadBlocks, loadMeta, putBlocks, saveMeta } from './store';
 
 export const TRACKS = 4;
@@ -78,17 +79,35 @@ export class TapeEngine {
   syncMs = 0;
   /** Les cue points, en secondes de bande, dans l'ordre (9 au plus : touches 1 à 9). */
   cues: number[] = [];
+  /** Les noms des cues, par position (clé : position en ms). */
+  cueNames: Record<string, string> = {};
   /** En attente du play de l'OP-Z pour enregistrer. */
   waiting = false;
   /** La fenêtre d'enregistrement, en trames de bande : les paquets hors fenêtre sont ignorés. */
-  private winFrom = Infinity;
-  private winTo = Infinity;
   /** Les derniers paquets reçus pendant l'attente, rejoués au départ (le premier coup ne se perd pas). */
   private recent: { start: number; data: Float32Array }[] = [];
 
   private pos0 = 0;
   private t0 = 0;
-  private anchor = { pos: 0, t: 0 };
+  /** Le mouvement en cours (lecture ou enregistrement). */
+  private motion: Motion = { pos0: 0, t0: 0, rate: 1, loop: null, length: SECONDS };
+  /** Les mouvements de la prise en cours, datés : un changement de vitesse en route se pose au bon endroit. */
+  private recMotions: { from: number; m: Motion }[] = [];
+  /** La fenêtre d'enregistrement, en temps du contexte. */
+  private recFrom = Infinity;
+  private recTo = Infinity;
+  /** Retard retiré en plus de la latence d'entrée (la sortie, quand on joue sur ce qu'on entend). */
+  private comp = 0;
+  /** Le dernier échantillon écrit par piste (pour remplir entre deux, à vitesse autre que 1). */
+  private lastW: ({ g: number; l: number; r: number } | null)[] = [];
+  /** Quand chaque bloc chaud a été touché pour la dernière fois (temps du contexte). */
+  private hotAt = new Map<string, number>();
+  private bufCache = new Map<string, AudioBuffer>();
+  /** Vitesse (0,5 à 2 : une octave de part et d'autre), sens, boucle. */
+  speed = 1;
+  reverse = false;
+  loop: [number, number] | null = null;
+  loopOn = false;
   private gains: GainNode[] = [];
   private pans: StereoPannerNode[] = [];
   private master: GainNode;
@@ -135,6 +154,9 @@ export class TapeEngine {
     if (meta?.mix?.length === TRACKS) e.mix = meta.mix.map((m) => ({ ...defaultMix(), ...m }));
     e.origin = meta?.origin ?? 0;
     e.syncMs = meta?.syncMs ?? 0;
+    e.loop = meta?.loop ?? null;
+    e.loopOn = !!meta?.loopOn && !!e.loop;
+    e.cueNames = meta?.cueNames ?? {};
     e.cues = (meta?.cues ?? []).filter((c) => c >= 0 && c <= SECONDS).sort((a, b) => a - b).slice(0, 9);
     for (const [k, v] of await loadBlocks().catch(() => [])) {
       const [t, b] = k.split(':').map(Number) as [number, number];
@@ -162,8 +184,44 @@ export class TapeEngine {
 
   position(): number {
     if (this.state === 'stop') return this.pos0;
-    return Math.min(SECONDS, this.pos0 + Math.max(0, this.ctx.currentTime - this.t0));
+    return tapeAt(this.motion, this.ctx.currentTime);
   }
+
+  /** La vitesse signée de la bande. */
+  get rateNow() { return this.speed * (this.reverse ? -1 : 1); }
+  private loopNow(): [number, number] | null {
+    return this.loopOn && this.loop && this.loop[1] - this.loop[0] >= 0.05 ? this.loop : null;
+  }
+  /** Le mouvement qui part de `pos` au temps `t`, avec la vitesse, le sens et la boucle actuels. */
+  private moveFrom(pos: number, t: number): Motion {
+    const rate = this.rateNow, loop = this.loopNow();
+    let p = Math.max(0, Math.min(SECONDS, pos));
+    if (loop && (p < loop[0] || p > loop[1])) p = rate > 0 ? loop[0] : loop[1];
+    if (!loop && rate > 0 && p >= SECONDS - 0.01) p = 0;
+    if (!loop && rate < 0 && p <= 0.01) p = this.end() || SECONDS;
+    return { pos0: p, t0: t, rate, loop, length: SECONDS };
+  }
+
+  /** Change vitesse, sens ou boucle en route : on repart d'ici avec le nouveau mouvement. */
+  private retime() {
+    if (this.state === 'stop') { this.emit(); return; }
+    const now = this.ctx.currentTime, p = this.position();
+    for (const x of this.scheduled.values()) { try { x.stop(); } catch { /* fini */ } }
+    this.scheduled.clear();
+    this.motion = this.moveFrom(p, now);
+    if (this.state === 'rec') { this.recMotions.push({ from: now, m: this.motion }); this.lastW = []; }
+    this.schedule();
+    this.emit();
+  }
+  setSpeed(v: number) { this.speed = Math.max(0.5, Math.min(2, v)); this.retime(); }
+  setReverse(on: boolean) { this.reverse = on; this.retime(); }
+  setLoop(range: [number, number] | null, on = !!range) {
+    this.loop = range ? [Math.max(0, Math.min(range[0], range[1])), Math.min(SECONDS, Math.max(range[0], range[1]))] : null;
+    this.loopOn = on && !!this.loop;
+    this.saveMeta();
+    this.retime();
+  }
+  setLoopOn(on: boolean) { this.loopOn = on && !!this.loop; this.saveMeta(); this.retime(); }
 
   /** La fin de ce qui est enregistré, en secondes (0 : bande vierge). */
   end(): number {
@@ -215,12 +273,30 @@ export class TapeEngine {
   async play() {
     if (this.state !== 'stop') return;
     if (this.ctx.state === 'suspended') await this.ctx.resume();
-    if (this.pos0 >= SECONDS) this.pos0 = 0;
-    this.t0 = this.ctx.currentTime + 0.05;
+    this.motion = this.moveFrom(this.pos0, this.ctx.currentTime + 0.05);
+    this.pos0 = this.motion.pos0;
+    this.t0 = this.motion.t0;
     this.state = 'play';
     this.schedule();
     this.timer = window.setInterval(() => this.tickPlay(), 50);
     this.emit();
+  }
+
+  /** Une pièce jouée en même temps qu'on enregistre : ce qu'on entend sort en retard de la latence de sortie. */
+  private outLatency(): number {
+    const c = this.ctx as AudioContext & { outputLatency?: number };
+    const hearing = this.mix.some((_, t) => !this.armed.has(t) && this.blocks[t]!.size > 0 && this.audible(t));
+    return hearing ? (c.outputLatency || 0) + (c.baseLatency || 0) : 0;
+  }
+
+  private beginTake(m: Motion, comp: number) {
+    this.take = new Map();
+    this.recMotions = [{ from: -Infinity, m }];
+    this.recFrom = m.t0; this.recTo = Infinity;
+    this.comp = comp;
+    this.lastW = [];
+    this.waiting = false;
+    this.state = 'rec';
   }
 
   /** Enregistre sur les pistes armées, depuis la position actuelle (les autres jouent). */
@@ -229,13 +305,10 @@ export class TapeEngine {
     if (!this.rec) await this.openInput();
     if (this.state === 'rec') return;
     if (this.state === 'play') this.stop();
-    this.take = new Map();
+    const comp = this.outLatency();
     await this.play();
-    // l'ancre de la prise : les paquets qui arrivent après l'arrêt se posent encore au bon endroit
-    this.anchor = { pos: this.pos0, t: this.t0 };
-    this.winFrom = Math.round(this.pos0 * this.rate); this.winTo = Infinity;
-    this.waiting = false;
-    this.state = 'rec';
+    // les paquets qui arrivent après l'arrêt se posent encore au bon endroit (le mouvement est daté)
+    this.beginTake(this.motion, comp);
     this.rec!.port.postMessage(true);
     this.emit();
   }
@@ -244,7 +317,7 @@ export class TapeEngine {
     if (this.state === 'stop') return;
     const pos = this.position();
     const wasRec = this.state === 'rec';
-    if (wasRec) { this.rec?.port.postMessage(false); this.winTo = Math.round(pos * this.rate); }
+    if (wasRec) { this.rec?.port.postMessage(false); this.recTo = this.ctx.currentTime; }
     clearInterval(this.timer);
     for (const s of this.scheduled.values()) { try { s.stop(); } catch { /* déjà fini */ } }
     this.scheduled.clear();
@@ -257,6 +330,7 @@ export class TapeEngine {
         this.take = new Map();
         for (const k of this.hot) { const [t, b] = k.split(':').map(Number) as [number, number]; this.compress(t, b); }
         this.hot.clear();
+        this.hotAt.clear();
         void this.flush();
         this.emit();
       }, 200);
@@ -392,7 +466,7 @@ export class TapeEngine {
       if (!this.armed.size) throw new Error('arm a track first');
       if (!this.rec) await this.openInput();
       if (this.ctx.state === 'suspended') await this.ctx.resume();
-      this.winFrom = this.winTo = Infinity;
+      this.recFrom = this.recTo = Infinity;
       this.recent = [];
       this.rec!.port.postMessage(true);
       this.waiting = true;
@@ -412,13 +486,10 @@ export class TapeEngine {
     if (this.state !== 'stop') this.stop();
     void this.ctx.resume();
     const t = this.ctx.currentTime - (performance.now() - at) / 1000;
-    this.pos0 = Math.max(0, Math.min(SECONDS, pos));
-    this.t0 = t;
+    this.motion = this.moveFrom(pos, t);
+    this.pos0 = this.motion.pos0; this.t0 = t;
     if (rec && this.rec && this.armed.size) {
-      this.take = new Map();
-      this.anchor = { pos: this.pos0, t };
-      this.winFrom = Math.round(this.pos0 * this.rate); this.winTo = Infinity;
-      this.state = 'rec';
+      this.beginTake(this.motion, 0);
       this.rec.port.postMessage(true);
       const back = this.recent; this.recent = [];
       for (const p of back) this.write(p.start, p.data);
@@ -431,7 +502,9 @@ export class TapeEngine {
 
   setOrigin(sec: number) { this.origin = Math.max(-SECONDS, Math.min(SECONDS, sec)); this.saveMeta(); this.emit(); }
   setSyncMs(ms: number) { this.syncMs = Math.max(-250, Math.min(400, Math.round(ms))); this.saveMeta(); this.emit(); }
-  private saveMeta() { void saveMeta({ rate: this.rate, mix: this.mix, origin: this.origin, syncMs: this.syncMs, cues: this.cues }); }
+  private saveMeta() {
+    void saveMeta({ rate: this.rate, mix: this.mix, origin: this.origin, syncMs: this.syncMs, cues: this.cues, loop: this.loop, loopOn: this.loopOn, cueNames: this.cueNames });
+  }
 
   // -- cue points ------------------------------------------------------------------------------------------------
 
@@ -448,14 +521,76 @@ export class TapeEngine {
   /** Déplace un cue ; renvoie son nouveau numéro (l'ordre suit la bande). */
   moveCue(i: number, pos: number, save = true): number {
     const p = Math.max(0, Math.min(SECONDS, pos));
+    const old = cueKey(this.cues[i]!), name = this.cueNames[old];
+    if (name !== undefined) { delete this.cueNames[old]; this.cueNames[cueKey(p)] = name; }
     const c = this.cues.slice(); c[i] = p; c.sort((a, b) => a - b);
     this.cues = c;
     if (save) this.saveMeta();
     this.emit();
     return c.indexOf(p);
   }
-  removeCue(i: number) { this.cues.splice(i, 1); this.saveMeta(); this.emit(); }
-  clearCues() { this.cues = []; this.saveMeta(); this.emit(); }
+  removeCue(i: number) { delete this.cueNames[cueKey(this.cues[i]!)]; this.cues.splice(i, 1); this.saveMeta(); this.emit(); }
+  cueName(i: number) { return this.cueNames[cueKey(this.cues[i] ?? -1)] ?? ''; }
+  nameCue(i: number, name: string) {
+    const k = cueKey(this.cues[i]!);
+    if (name.trim()) this.cueNames[k] = name.trim().slice(0, 24); else delete this.cueNames[k];
+    this.saveMeta(); this.emit();
+  }
+  clearCues() { this.cueNames = {}; this.cues = []; this.saveMeta(); this.emit(); }
+  // -- bounce et sortie --------------------------------------------------------------------------------------------
+
+  /**
+   * Mixe des pistes (avec leurs volumes et pans) sur une piste, sur [s0, s1] (secondes) ; vide les pistes d'origine
+   * si demandé. S'annule comme un montage.
+   */
+  bounce(from: number[], to: number, s0: number, s1: number, clearSources: boolean) {
+    const f0 = Math.round(s0 * this.rate), n = Math.round(s1 * this.rate) - f0;
+    if (n <= 0 || !from.length) return;
+    const out = new Float32Array(n * 2);
+    for (const t of from) {
+      const m = this.mix[t]!, x = this.readRange(t, f0, n);
+      const gl = m.gain * Math.min(1, 1 - m.pan), gr = m.gain * Math.min(1, 1 + m.pan);
+      for (let i = 0; i < n; i++) { out[2 * i] += (x[2 * i]! / 32768) * gl; out[2 * i + 1] += (x[2 * i + 1]! / 32768) * gr; }
+    }
+    const pcm = new Int16Array(n * 2);
+    for (let i = 0; i < pcm.length; i++) pcm[i] = Math.round(clamp1(out[i]!) * 32767);
+    this.edit((write) => {
+      if (clearSources) for (const t of from) if (t !== to) write(t, f0, null, n);
+      write(to, f0, pcm, n);
+    });
+    // la piste de destination joue maintenant le mix : ses réglages reviennent au neutre
+    if (!from.includes(to) || from.length > 1) this.setMix(to, { gain: 1, pan: 0 });
+  }
+
+  /** Le son de [s0, s1] en mono 44,1 kHz (pour le sampler, les kits et synth) : les pistes données, mixées. */
+  monoRange(tracks: number[], s0: number, s1: number, target = 44100): Float32Array {
+    const f0 = Math.round(s0 * this.rate), n = Math.round(s1 * this.rate) - f0;
+    if (n <= 0) return new Float32Array(0);
+    const mono = new Float32Array(n);
+    for (const t of tracks) {
+      const m = this.mix[t]!, x = this.readRange(t, f0, n);
+      for (let i = 0; i < n; i++) mono[i] += ((x[2 * i]! + x[2 * i + 1]!) / 65536) * m.gain;
+    }
+    if (this.rate === target) return mono;
+    const len = Math.floor((n * target) / this.rate), out = new Float32Array(len), k = this.rate / target;
+    for (let i = 0; i < len; i++) { const p = i * k, j = Math.floor(p), f = p - j; out[i] = mono[j]! + ((mono[j + 1] ?? mono[j]!) - mono[j]!) * f; }
+    return out;
+  }
+
+  /** Le son de [s0, s1] en stéréo, pour un fichier : les pistes données, mixées. */
+  stereoRange(tracks: number[], s0: number, s1: number): Int16Array {
+    const f0 = Math.round(s0 * this.rate), n = Math.round(s1 * this.rate) - f0;
+    const out = new Float32Array(Math.max(0, n) * 2);
+    for (const t of tracks) {
+      const m = this.mix[t]!, x = this.readRange(t, f0, n);
+      const gl = m.gain * Math.min(1, 1 - m.pan), gr = m.gain * Math.min(1, 1 + m.pan);
+      for (let i = 0; i < n; i++) { out[2 * i] += (x[2 * i]! / 32768) * gl; out[2 * i + 1] += (x[2 * i + 1]! / 32768) * gr; }
+    }
+    const pcm = new Int16Array(out.length);
+    for (let i = 0; i < out.length; i++) pcm[i] = Math.round(clamp1(out[i]!) * 32767);
+    return pcm;
+  }
+
   /** Le cue suivant (dir 1) ou précédent (−1) depuis `pos` ; null s'il n'y en a pas. */
   nextCue(pos: number, dir: number): number | null {
     if (dir > 0) return this.cues.find((c) => c > pos + 0.01) ?? null;
@@ -464,7 +599,7 @@ export class TapeEngine {
   }
 
   private tickPlay() {
-    if (this.position() >= SECONDS) { this.stop(); return; }
+    if (this.ctx.currentTime >= endTime(this.motion)) { this.stop(); return; }
     this.schedule();
     this.emit();
   }
@@ -477,27 +612,50 @@ export class TapeEngine {
   }
 
   /** Programme les blocs des 0,4 s à venir. */
+  /** Un bloc en AudioBuffer (retourné pour la lecture à l'envers), gardé un moment. */
+  private bufferFor(t: number, b: number, data: Int16Array, rev: boolean): AudioBuffer {
+    const k = `${t}:${b}:${this.blocks[t]!.get(b)?.ver ?? 0}:${rev ? 1 : 0}`;
+    let buf = this.bufCache.get(k);
+    if (buf && !this.hot.has(blockKey(t, b))) return buf;
+    buf = this.ctx.createBuffer(2, this.rate, this.rate);
+    const l = buf.getChannelData(0), r = buf.getChannelData(1), n = this.rate;
+    for (let i = 0; i < n; i++) {
+      const j = rev ? n - 1 - i : i;
+      l[i] = data[2 * j]! / 32768; r[i] = data[2 * j + 1]! / 32768;
+    }
+    this.bufCache.set(k, buf);
+    if (this.bufCache.size > 24) this.bufCache.delete(this.bufCache.keys().next().value!);
+    return buf;
+  }
+
+  /** Pose les blocs à jouer dans les 0,4 s qui viennent, à la vitesse et dans le sens du mouvement, boucle comprise. */
   private schedule() {
-    const now = this.ctx.currentTime;
-    const from = this.position(), to = Math.min(SECONDS, from + 0.4);
-    for (let t = 0; t < TRACKS; t++) {
-      if (!this.audible(t)) continue;
-      for (let b = Math.floor(from); b < to; b++) {
-        const k = blockKey(t, b);
-        if (this.scheduled.has(k)) continue;
-        const data = this.pcm(t, b);
-        if (!data) continue;
-        const when = this.t0 + (b - this.pos0);
-        if (when + 1 <= now) continue;
-        const buf = this.ctx.createBuffer(2, this.rate, this.rate);
-        const l = buf.getChannelData(0), r = buf.getChannelData(1);
-        for (let i = 0; i < this.rate; i++) { l[i] = data[2 * i]! / 32768; r[i] = data[2 * i + 1]! / 32768; }
-        const src = this.ctx.createBufferSource();
-        src.buffer = buf;
-        src.connect(this.gains[t]!);
-        if (when >= now) src.start(when); else src.start(now, now - when);
-        src.onended = () => { if (this.scheduled.get(k) === src) this.scheduled.delete(k); };
-        this.scheduled.set(k, src);
+    const now = this.ctx.currentTime, m = this.motion, speed = Math.abs(m.rate);
+    for (const seg of segments(m, now, now + 0.4)) {
+      const lo = Math.min(seg.a, seg.b), hi = Math.max(seg.a, seg.b);
+      for (let t = 0; t < TRACKS; t++) {
+        if (!this.audible(t)) continue;
+        for (let b = Math.floor(lo); b < hi; b++) {
+          const x0 = Math.max(lo, b), x1 = Math.min(hi, b + 1);
+          if (x1 - x0 < 1e-4) continue;
+          const k = `${seg.cycle}:${t}:${b}:${m.t0}`;
+          if (this.scheduled.has(k)) continue;
+          const data = this.pcm(t, b);
+          if (!data) continue;
+          let ts: number, off: number;
+          if (m.rate > 0) { ts = seg.t + (x0 - seg.a) / m.rate; off = x0 - b; }
+          else { ts = seg.t + (seg.a - x1) / speed; off = b + 1 - x1; }
+          let dur = x1 - x0;
+          if (ts < now) { const d = (now - ts) * speed; off += d; dur -= d; ts = now; }
+          if (dur <= 1e-4) continue;
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.bufferFor(t, b, data, m.rate < 0);
+          src.playbackRate.value = speed;
+          src.connect(this.gains[t]!);
+          src.start(ts, off, dur);
+          src.onended = () => { if (this.scheduled.get(k) === src) this.scheduled.delete(k); };
+          this.scheduled.set(k, src);
+        }
       }
     }
   }
@@ -544,7 +702,7 @@ export class TapeEngine {
 
   /** Pose un paquet de l'entrée (stéréo entrelacée, daté en trames du contexte) sur les pistes armées. */
   private write(startFrame: number, data: Float32Array) {
-    if (this.winFrom === Infinity) {
+    if (this.recFrom === Infinity) {
       // en attente : on garde la dernière demi-seconde
       if (this.waiting) {
         this.recent.push({ start: startFrame, data: data.slice() });
@@ -552,37 +710,62 @@ export class TapeEngine {
       }
       return;
     }
-    const tape = this.anchor.pos + (startFrame / this.rate - this.anchor.t) - this.latency;
-    let idx = Math.round(tape * this.rate);
-    const frames = data.length / 2;
-    const total = SECONDS * this.rate;
-    for (const t of this.armed) {
-      const blocks = this.blocks[t]!;
-      for (let i = 0, g = idx; i < frames; i++, g++) {
-        if (g < 0 || g < this.winFrom) continue;
-        if (g >= total || g >= this.winTo) break;
-        const b = Math.floor(g / this.rate), off = g - b * this.rate;
-        const k = blockKey(t, b);
-        let blk = blocks.get(b);
-        if (!this.take.has(k)) this.take.set(k, blk ? { ...blk, raw: blk.raw?.slice() ?? null, peaks: blk.peaks.slice() } : null);
-        if (!blk) { blk = { raw: new Int16Array(this.rate * 2), flac: null, peaks: new Uint8Array(PEAKS), ver: 0 }; blocks.set(b, blk); }
-        if (!blk.raw) { blk.raw = this.pcm(t, b)!.slice(); blk.flac = null; }
-        if (!this.hot.has(k)) { this.hot.add(k); blk.ver++; }
-        const raw = blk.raw;
-        raw[2 * off] = Math.round(clamp1(data[2 * i]!) * 32767);
-        raw[2 * off + 1] = Math.round(clamp1(data[2 * i + 1]!) * 32767);
-      }
-      // la forme d'onde des secondes touchées
-      const b0 = Math.max(0, Math.floor(idx / this.rate)), b1 = Math.min(SECONDS - 1, Math.floor((idx + frames) / this.rate));
-      for (let b = b0; b <= b1; b++) this.peaksOf(t, b);
-      // les secondes que l'enregistrement a dépassées : compressées
-      for (const k of [...this.hot]) {
-        const [ht, hb] = k.split(':').map(Number) as [number, number];
-        if (ht === t && hb < b0) { this.hot.delete(k); this.compress(ht, hb); }
+    const frames = data.length / 2, total = SECONDS * this.rate, sr = this.rate;
+    const shift = this.latency + this.comp;
+    const touched = new Set<string>();
+    const now = this.ctx.currentTime;
+    let mi = 0;
+    for (let i = 0; i < frames; i++) {
+      const ti = (startFrame + i) / sr - shift;
+      if (ti < this.recFrom || ti >= this.recTo) continue;
+      while (mi + 1 < this.recMotions.length && this.recMotions[mi + 1]!.from <= ti) mi++;
+      const m = this.recMotions[mi]!.m;
+      if (!m.loop && ti >= endTime(m)) { if (this.state === 'rec') this.stop(); break; }
+      const g = tapeAt(m, ti) * sr;
+      const l = clamp1(data[2 * i]!), r = clamp1(data[2 * i + 1]!);
+      const maxGap = Math.max(4, Math.abs(m.rate) * 3);
+      for (const t of this.armed) {
+        const last = this.lastW[t];
+        if (last && Math.abs(g - last.g) <= maxGap && Math.abs(g - last.g) > 0) {
+          // remplir les trames de bande entre l'échantillon précédent et celui-ci (vitesse ≠ 1)
+          const up = g > last.g;
+          const j0 = up ? Math.floor(last.g) + 1 : Math.ceil(last.g) - 1, j1 = up ? Math.floor(g) : Math.ceil(g);
+          for (let j = j0; up ? j <= j1 : j >= j1; j += up ? 1 : -1) {
+            const f = (j - last.g) / (g - last.g);
+            this.put(t, j, last.l + (l - last.l) * f, last.r + (r - last.r) * f, total, touched);
+          }
+        } else this.put(t, Math.round(g), l, r, total, touched);
+        this.lastW[t] = { g, l, r };
       }
     }
-    idx += frames;
-    if (idx >= total && this.state === 'rec') this.stop();
+    for (const k of touched) {
+      const [t, b] = k.split(':').map(Number) as [number, number];
+      this.peaksOf(t, b);
+      this.hotAt.set(k, now);
+    }
+    // les secondes que l'enregistrement a quittées depuis un moment : compressées
+    for (const [k, at] of this.hotAt) {
+      if (now - at > 1.5 && this.hot.has(k)) {
+        const [t, b] = k.split(':').map(Number) as [number, number];
+        this.hot.delete(k); this.hotAt.delete(k); this.compress(t, b);
+      }
+    }
+  }
+
+  /** Écrit une trame de bande (la prise garde l'état d'avant de chaque bloc touché). */
+  private put(t: number, j: number, l: number, r: number, total: number, touched: Set<string>) {
+    if (j < 0 || j >= total) return;
+    const b = Math.floor(j / this.rate), off = j - b * this.rate;
+    const k = blockKey(t, b);
+    const blocks = this.blocks[t]!;
+    let blk = blocks.get(b);
+    if (!this.take.has(k)) this.take.set(k, blk ? { ...blk, raw: blk.raw?.slice() ?? null, peaks: blk.peaks.slice() } : null);
+    if (!blk) { blk = { raw: new Int16Array(this.rate * 2), flac: null, peaks: new Uint8Array(PEAKS), ver: 0 }; blocks.set(b, blk); }
+    if (!blk.raw) { blk.raw = this.pcm(t, b)!.slice(); blk.flac = null; }
+    if (!this.hot.has(k)) { this.hot.add(k); blk.ver++; }
+    blk.raw[2 * off] = Math.round(l * 32767);
+    blk.raw[2 * off + 1] = Math.round(r * 32767);
+    touched.add(k);
   }
 
   // -- forme d'onde ----------------------------------------------------------------------------------------------
@@ -839,6 +1022,8 @@ export class TapeEngine {
 }
 
 /** Un .wav stéréo 16 bits (échantillons entrelacés). */
+const cueKey = (pos: number) => String(Math.round(pos * 1000));
+
 export function wav16(x: Int16Array, rate: number): Uint8Array {
   const b = new Uint8Array(44 + x.length * 2);
   const v = new DataView(b.buffer);

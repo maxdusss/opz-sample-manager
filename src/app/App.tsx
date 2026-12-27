@@ -48,6 +48,7 @@ export function App() {
   const [conn, setConn] = useState<Conn>('off');
   const [tab, setTab] = useState<'appareil' | 'écran' | 'kits' | 'sampler' | 'synth' | 'bibliothèque' | 'tape'>('appareil');
   const [kitSlice, setKitSlice] = useState<{ name: string; x: Int16Array; nonce: number } | null>(null);
+  const [samplerIn, setSamplerIn] = useState<{ name: string; x: Float32Array; nonce: number } | null>(null);
   const [synthIn, setSynthIn] = useState<{ name: string; x: Int16Array; nonce: number } | null>(null);
   const [synthFile, setSynthFile] = useState<{ file: File; nonce: number } | null>(null);
   const [browser, setBrowser] = useState(() => localStorage.getItem('samplez-browser') === '1');
@@ -348,13 +349,16 @@ export function App() {
 
       {(
         <div className="layout" hidden={tab !== 'sampler'}>
-          <Sampler
+          <Sampler incoming={samplerIn}
             onToKit={(name, x) => { setKitSlice({ name, x, nonce: Date.now() }); setTab('kits'); }}
             onToSynth={(name, x) => { setSynthIn({ name, x, nonce: Date.now() }); setTab('synth'); }} />
         </div>
       )}
       <div className="layout" hidden={tab !== 'tape'}>
-        <Tape active={tab === 'tape'} />
+        <Tape active={tab === 'tape'}
+          onToSampler={(name, x) => { setSamplerIn({ name, x, nonce: Date.now() }); setTab('sampler'); }}
+          onToKit={(name, x) => { setKitSlice({ name, x, nonce: Date.now() }); setTab('kits'); }}
+          onToSynth={(name, x) => { setSynthIn({ name, x, nonce: Date.now() }); setTab('synth'); }} />
       </div>
       {tab === 'écran' && (
         <div className="layout">

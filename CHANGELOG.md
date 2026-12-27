@@ -5,6 +5,13 @@
 ### New
 - **Tape.** A 4-track stereo tape recorder (5 minutes, like the OP-1's tape) that records the OP-Z's audio output over USB: punch-in recording on armed tracks while the others play, undo take, mute/solo/volume/pan, zoom, export each track or the mix.
 - **Tape editing, Premiere style.** Drag to select across tracks; copy, cut, paste at the playhead, duplicate, delete (⌘C ⌘X ⌘V ⌘D ⌫); drag a selection to move it, ⌥-drag to duplicate it; ⌘Z undoes takes and edits (30 steps).
+- **Tape loop.** L (or ⟲) loops the selection, the stretch between the cues around the head, or the whole tape; recording in a loop replaces each pass, OP-1 style. The loop shows on the ruler.
+- **Tape reverse and varispeed.** ⇄ runs the tape backwards, for playing and for recording; the speed slider changes speed and pitch together, ±1 octave, while playing or recording.
+- **Bounce.** Mix any tracks (with their volume and pan) onto one, over the selection, the loop or the whole tape, and empty the sources if you want; ⌘Z undoes it.
+- **Send from the tape.** The selection (or the loop) goes to the sampler, the kit's slice editor, synth, or the library as a .wav (into a "chumz tape" folder; Chrome asks for write permission).
+- **Named cues.** Double-click a cue to name it.
+- **Overdubs line up.** When you record while listening to other tracks, the output latency is taken off too.
+- **Experimental: the tape starts the OP-Z.** With sync on, the tape's play and R ask the OP-Z to play; if it doesn't answer, chumz says so.
 - **Tape cue points.** M drops a cue at the head (on the grid), up to 9; keys 1–9 jump to them, Shift ← → to the previous / next. Drag a cue on the ruler to move it, Alt-click or right-click to remove it. Cues show on the tape bar under the reels and are kept with the tape.
 - **Tape winding on the arrow keys.** Hold → or ← to fast-forward or rewind: the speed climbs to ×12 and you hear the tape go by, sped up or backwards, muffled, with the motor and the mechanical clunks; let go and it slows down and stops (and plays again if it was playing). A tap jumps one bar (one second without the grid).
 - **OP-Z sync for the tape.** With sync on, the tape starts and stops with the OP-Z's play button (read over USB, MIDI clock not needed). Press R and recording starts on the next play, on the next bar line; the half second before is kept so the first hit is never cut. Without the grid, bar 1 lands where the OP-Z started. Calibrate: record a kick on every beat, click calibrate, and the grid and the OP-Z delay line up on the hits.

@@ -2,8 +2,9 @@
 // audio de l'OP-Z. Le moteur est dans tape/engine.ts.
 //   espace : lecture / arrêt · R : enregistrer · clic sur la bande : y placer la tête
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
+import { requestOpzPlay, getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
 import { gridOffset, onsets } from '../core/onsets';
+import { wav16 } from './tape/engine';
 import { L } from '../i18n';
 import { download } from './backups';
 import { PEAKS, SECONDS, TRACKS, TapeEngine } from './tape/engine';
@@ -154,7 +155,17 @@ type Drag =
 
 const SPANS = [300, 60, 20] as const;
 
-export function Tape({ active }: { active: boolean }) {
+interface TapeProps {
+  active: boolean;
+  onToSampler?: (name: string, x: Float32Array) => void;
+  onToKit?: (name: string, x: Int16Array) => void;
+  onToSynth?: (name: string, x: Int16Array) => void;
+}
+
+/** Float [-1, 1] → 16 bits. */
+const toI16 = (x: Float32Array) => { const o = new Int16Array(x.length); for (let i = 0; i < x.length; i++) o[i] = Math.round(Math.max(-1, Math.min(1, x[i]!)) * 32767); return o; };
+
+export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
   const [engine, setEngine] = useState<TapeEngine | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, setTick] = useState(0);
@@ -239,13 +250,26 @@ export function Tape({ active }: { active: boolean }) {
     }
   }, []);
 
-  const playStop = useCallback(() => { if (!engine) return; if (engine.state === 'stop') void guard(() => engine.play()); else engine.stop(); }, [engine, guard]);
+  const [launch, setLaunch] = useState(() => localStorage.getItem('samplez-tape-launch') === '1');
+  useEffect(() => { localStorage.setItem('samplez-tape-launch', launch ? '1' : '0'); }, [launch]);
+  /** Avec la synchro et « lancer l'OP-Z » : le transport du tape commande l'OP-Z, qui fait partir la bande en retour. */
+  const askOpz = useCallback((on: boolean) => {
+    if (!requestOpzPlay(on)) { setError(L('Pas de session avec l’OP-Z : connecte-le pour qu’il parte avec le tape.', 'No session with the OP-Z: connect it so it starts with the tape.')); return false; }
+    if (on) window.setTimeout(() => { if (!isOpzPlaying()) setError(L('L’OP-Z n’a pas répondu à la demande de lecture : appuie sur son play (la synchro suit).', 'The OP-Z didn’t answer the play request: press its play (sync follows).')); }, 700);
+    return true;
+  }, []);
+  const playStop = useCallback(() => {
+    if (!engine) return;
+    const viaOpz = sync && launch;
+    if (engine.state === 'stop') { if (!viaOpz || !askOpz(true)) void guard(() => engine.play()); }
+    else { engine.stop(); if (viaOpz) askOpz(false); }
+  }, [engine, guard, sync, launch, askOpz]);
   const record = useCallback(() => {
     if (!engine) return;
     if (engine.state === 'rec') engine.stop();
-    else if (sync && engine.state === 'stop') void guard(() => engine.armWait(!engine.waiting));
+    else if (sync && engine.state === 'stop') void guard(async () => { const on = !engine.waiting; await engine.armWait(on); if (on && launch) askOpz(true); });
     else void guard(() => engine.record());
-  }, [engine, guard, sync]);
+  }, [engine, guard, sync, launch, askOpz]);
 
   // Le play de l'OP-Z part la bande à la prochaine mesure (grille allumée) ou là où est la tête ; son stop l'arrête.
   const arrow = useRef<{ key: string; dir: number; timer: number } | null>(null);
@@ -268,6 +292,51 @@ export function Tape({ active }: { active: boolean }) {
       } else if (engine.state !== 'stop') engine.stop();
     });
   }, [engine, sync]);
+
+  // -- boucle --------------------------------------------------------------------------------------------------------
+  const toggleLoop = useCallback(() => {
+    if (!engine) return;
+    if (sel && sel.s1 - sel.s0 >= 0.05) { engine.setLoop([sel.s0, sel.s1], true); return; }
+    if (engine.loopOn) { engine.setLoopOn(false); return; }
+    if (engine.loop) { engine.setLoopOn(true); return; }
+    const head = engine.position();
+    const before = [...engine.cues].reverse().find((c) => c <= head + 0.01), after = engine.cues.find((c) => c > head + 0.01);
+    if (before !== undefined && after !== undefined) engine.setLoop([before, after], true);
+    else if (engine.end()) engine.setLoop([0, engine.end()], true);
+  }, [engine, sel]);
+
+  // -- bounce et envoi ------------------------------------------------------------------------------------------------
+  const [panel, setPanel] = useState<'bounce' | 'send' | null>(null);
+  const [bFrom, setBFrom] = useState<number[]>([0, 1]);
+  const [bTo, setBTo] = useState(3);
+  const [bClear, setBClear] = useState(true);
+  const [note, setNote] = useState<string | null>(null);
+  /** Ce qui part : la sélection, sinon la boucle (toutes les pistes), sinon toute la bande. */
+  const scope = () => {
+    if (!engine) return null;
+    if (sel && sel.s1 - sel.s0 > 0.02) return { tracks: Array.from({ length: sel.t1 - sel.t0 + 1 }, (_, i) => sel.t0 + i), s0: sel.s0, s1: sel.s1, what: L('la sélection', 'the selection') };
+    const all = Array.from({ length: TRACKS }, (_, t) => t).filter((t) => engine.blocks[t]!.size > 0);
+    if (engine.loop) return { tracks: all, s0: engine.loop[0], s1: engine.loop[1], what: L('la boucle', 'the loop') };
+    if (engine.end()) return { tracks: all, s0: 0, s1: engine.end(), what: L('toute la bande', 'the whole tape') };
+    return null;
+  };
+  const sendTo = (where: 'sampler' | 'kit' | 'synth' | 'library') => {
+    const sc = scope();
+    if (!engine || !sc) return;
+    const name = `tape ${fmt(sc.s0).replace(/[:.]/g, '-')}`;
+    if (where === 'library') {
+      const wav = wav16(engine.stereoRange(sc.tracks, sc.s0, sc.s1), engine.rate);
+      window.dispatchEvent(new CustomEvent('chumz:to-library', { detail: { name: `chumz ${name}.wav`, data: wav, done: (msg: string) => setNote(msg) } }));
+      return;
+    }
+    if (sc.s1 - sc.s0 > 120 && where !== 'sampler') { setNote(L('Trop long pour l’OP-Z : 12 s au plus pour un kit, garde une sélection plus courte.', 'Too long for the OP-Z: keep a shorter selection.')); return; }
+    engine.stop();
+    const x = engine.monoRange(sc.tracks, sc.s0, sc.s1);
+    if (where === 'sampler') onToSampler?.(name, x);
+    else if (where === 'kit') onToKit?.(name, toI16(x));
+    else onToSynth?.(name, toI16(x));
+    setPanel(null);
+  };
 
   /** Calibre la synchro sur un kick joué à chaque temps : la sélection, sinon la piste choisie, depuis la mesure 1. */
   const calibrate = useCallback(() => {
@@ -338,6 +407,7 @@ export function Tape({ active }: { active: boolean }) {
       else if (e.key === 'Backspace' || e.key === 'Delete') { if (sel) { e.preventDefault(); erase(); } }
       else if (e.key === 'Escape') setSel(null);
       else if (k === 'g') { e.preventDefault(); setGridName((g) => (g === 'off' ? (localStorage.getItem('samplez-tape-grid-last') as GridName) || '1/4' : (localStorage.setItem('samplez-tape-grid-last', g), 'off'))); }
+      else if (k === 'l') { e.preventDefault(); toggleLoop(); }
       else if (k === 'm') { e.preventDefault(); engine.toggleCue(snapRef.current(engine.position())); }
       else if (/^[1-9]$/.test(e.key)) {
         const c = engine.cues[Number(e.key) - 1];
@@ -373,7 +443,7 @@ export function Tape({ active }: { active: boolean }) {
     };
     window.addEventListener('keyup', keyUp);
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('keyup', keyUp); };
-  }, [active, engine, playStop, record, copy, erase, paste, duplicate, sel]);
+  }, [active, engine, playStop, record, copy, erase, paste, duplicate, sel, toggleLoop]);
 
   if (!engine) {
     return (
@@ -459,6 +529,18 @@ export function Tape({ active }: { active: boolean }) {
             aria-label={L('Enregistrer', 'Record')} title={L('R : enregistrer sur les pistes armées', 'R: record on the armed tracks')}>●</button>
           <button type="button" className="btn small ghost" disabled={!engine.canUndo} onClick={() => { engine.undo(); setSel(null); }} title="⌘Z">{L('annuler', 'undo')}</button>
         </div>
+        <div className="row tape-motion">
+          <button type="button" className={`chip ${engine.loopOn ? 'on' : ''}`} aria-pressed={engine.loopOn} onClick={toggleLoop}
+            title={L('L : boucle sur la sélection, entre les cues autour de la tête, ou sur toute la bande', 'L: loop the selection, between the cues around the head, or the whole tape')}>⟲ {L('boucle', 'loop')}</button>
+          <button type="button" className={`chip ${engine.reverse ? 'on' : ''}`} aria-pressed={engine.reverse} onClick={() => engine.setReverse(!engine.reverse)}
+            title={L('la bande à l’envers (lecture et enregistrement)', 'tape backwards (play and record)')}>⇄ {L('reverse', 'reverse')}</button>
+          <span className="label">{L('vitesse', 'speed')}</span>
+          <input type="range" className="tape-speed" min={-12} max={12} step={0.1} value={+(12 * Math.log2(engine.speed)).toFixed(1)}
+            onChange={(e) => { const st = Number(e.target.value); engine.setSpeed(2 ** ((Math.abs(st) < 0.25 ? 0 : st) / 12)); }}
+            onDoubleClick={() => engine.setSpeed(1)} aria-label={L('Vitesse de la bande (demi-tons)', 'Tape speed (semitones)')}
+            title={L('varispeed : vitesse et hauteur ensemble, ±1 octave (double-clic : normal)', 'varispeed: speed and pitch together, ±1 octave (double-click: normal)')} />
+          <span className="label tape-st">{(() => { const st = 12 * Math.log2(engine.speed); return `${st > 0.05 ? '+' : st < -0.05 ? '−' : ''}${Math.abs(st).toFixed(1)} st · ×${engine.speed.toFixed(2)}`; })()}</span>
+        </div>
         <div className="row tape-sync">
           <button type="button" className={`chip ${sync ? 'on' : ''}`} aria-pressed={sync} onClick={() => { if (sync) void engine.armWait(false); setSync(!sync); }}
             title={L('le tape part et s’arrête avec l’OP-Z', 'the tape starts and stops with the OP-Z')}>{L('synchro OP-Z', 'OP-Z sync')}</button>
@@ -472,6 +554,8 @@ export function Tape({ active }: { active: boolean }) {
             <input type="number" className="tape-bpm" step={1} value={engine.syncMs} onChange={(e) => engine.setSyncMs(Number(e.target.value))}
               aria-label={L('Retard de l’OP-Z (ms)', 'OP-Z delay (ms)')} title={L('retard du message de lecture de l’OP-Z sur son son', 'delay of the OP-Z’s play message behind its sound')} />
             <span className="label">ms</span>
+            <button type="button" className={`chip ${launch ? 'on' : ''}`} aria-pressed={launch} onClick={() => setLaunch(!launch)}
+              title={L('expérimental : le play et le R du tape font partir l’OP-Z', 'experimental: the tape’s play and R start the OP-Z')}>{L('le tape lance l’OP-Z', 'tape starts the OP-Z')}</button>
             <button type="button" className="btn small ghost" onClick={calibrate}
               title={L('enregistre un kick à chaque temps avec la synchro, puis clique : la grille se cale sur les coups', 'record a kick on every beat with sync, then click: the grid snaps to the hits')}>{L('calibrer', 'calibrate')}</button>
           </>}
@@ -503,6 +587,10 @@ export function Tape({ active }: { active: boolean }) {
             title={L('M : poser ou enlever un cue à la tête', 'M: add or remove a cue at the head')}>{L('+ cue', '+ cue')}</button>
           {engine.cues.length > 0 && <button type="button" className="btn small ghost" onClick={() => { if (confirm(L('Enlever tous les cues ?', 'Remove all cues?'))) engine.clearCues(); }}>{L('enlever les cues', 'clear cues')}</button>}
         </span>
+        <span className="row tape-cuebar">
+          <button type="button" className={`btn small ${panel === 'bounce' ? 'primary' : ''}`} disabled={!engine.end()} onClick={() => setPanel(panel === 'bounce' ? null : 'bounce')}>bounce</button>
+          <button type="button" className={`btn small ${panel === 'send' ? 'primary' : ''}`} disabled={!engine.end()} onClick={() => setPanel(panel === 'send' ? null : 'send')}>{L('envoyer →', 'send →')}</button>
+        </span>
         <span className="row tape-grid" role="group" aria-label={L('Grille', 'Grid')}>
           <span className="label">{L('grille', 'grid')}</span>
           {GRIDS.map((g) => <button key={g} type="button" className={`chip ${gridName === g ? 'on' : ''}`} aria-pressed={gridName === g} onClick={() => setGridName(g)}
@@ -525,13 +613,56 @@ export function Tape({ active }: { active: boolean }) {
           {clip ? L(` · presse-papiers : ${(clip.frames / engine.rate).toFixed(2)} s`, ` · clipboard: ${(clip.frames / engine.rate).toFixed(2)} s`) : ''}
         </span>
       </div>
+      {panel === 'bounce' && (() => {
+        const sc = scope();
+        return (
+          <div className="row tape-panel">
+            <span className="label">{L('mixer les pistes', 'mix tracks')}</span>
+            {Array.from({ length: TRACKS }, (_, t) => (
+              <button key={t} type="button" className={`chip ${bFrom.includes(t) ? 'on' : ''}`} aria-pressed={bFrom.includes(t)}
+                onClick={() => setBFrom(bFrom.includes(t) ? bFrom.filter((x) => x !== t) : [...bFrom, t].sort())}>{t + 1}</button>
+            ))}
+            <span className="label">{L('sur la piste', 'onto track')}</span>
+            <select value={bTo} onChange={(e) => setBTo(Number(e.target.value))} aria-label={L('Piste de destination', 'Destination track')}>
+              {Array.from({ length: TRACKS }, (_, t) => <option key={t} value={t}>{t + 1}</option>)}
+            </select>
+            <label className="label"><input type="checkbox" checked={bClear} onChange={(e) => setBClear(e.target.checked)} /> {L('vider les pistes d’origine', 'empty the source tracks')}</label>
+            <span className="label">{sc ? `· ${sc.what} (${fmt(sc.s0)} → ${fmt(sc.s1)})` : ''}</span>
+            <button type="button" className="btn small primary" disabled={!bFrom.length || !sc} onClick={() => {
+              if (!sc) return;
+              engine.bounce(bFrom, bTo, sc.s0, sc.s1, bClear);
+              setNote(L(`Pistes ${bFrom.map((t) => t + 1).join(' + ')} mixées sur la piste ${bTo + 1} (⌘Z pour annuler).`, `Tracks ${bFrom.map((t) => t + 1).join(' + ')} mixed onto track ${bTo + 1} (⌘Z to undo).`));
+              setPanel(null); setSel(null);
+            }}>bounce</button>
+          </div>
+        );
+      })()}
+      {panel === 'send' && (() => {
+        const sc = scope();
+        return (
+          <div className="row tape-panel">
+            <span className="label">{sc ? L(`envoyer ${sc.what} (pistes ${sc.tracks.map((t) => t + 1).join(', ')}, ${(sc.s1 - sc.s0).toFixed(2)} s) :`, `send ${sc.what} (tracks ${sc.tracks.map((t) => t + 1).join(', ')}, ${(sc.s1 - sc.s0).toFixed(2)} s):`) : ''}</span>
+            <button type="button" className="btn small" disabled={!sc} onClick={() => sendTo('sampler')}>→ sampler</button>
+            <button type="button" className="btn small" disabled={!sc} onClick={() => sendTo('kit')}>→ {L('découper dans le kit', 'slice in the kit')}</button>
+            <button type="button" className="btn small" disabled={!sc} onClick={() => sendTo('synth')}>→ synth</button>
+            <button type="button" className="btn small" disabled={!sc} onClick={() => sendTo('library')}>→ {L('bibliothèque (.wav)', 'library (.wav)')}</button>
+          </div>
+        );
+      })()}
+      {note && <p className="label tape-calib">{note} <button type="button" className="icon" onClick={() => setNote(null)} aria-label={L('Fermer', 'Close')}>×</button></p>}
       <div className="tape-lanes" ref={lanesRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setGhost(null); }}>
         <div className="tape-cues" onPointerDown={(e) => e.stopPropagation()}>
+          {engine.loop && engine.loop[1] > v0 && engine.loop[0] < v0 + span && (
+            <span className={`tape-loop ${engine.loopOn ? 'on' : ''}`} onClick={() => engine.setLoopOn(!engine.loopOn)}
+              title={L(`boucle ${fmt(engine.loop[0])} → ${fmt(engine.loop[1])} (clic : on/off)`, `loop ${fmt(engine.loop[0])} → ${fmt(engine.loop[1])} (click: on/off)`)}
+              style={{ left: `${Math.max(0, (engine.loop[0] - v0) / span) * 100}%`, right: `${Math.max(0, 1 - (engine.loop[1] - v0) / span) * 100}%` }} />
+          )}
           {engine.cues.map((c, i) => c >= v0 && c <= v0 + span && (
             <button key={i} type="button" className="tape-cue" style={{ left: `${((c - v0) / span) * 100}%` }}
               aria-label={L(`Cue ${i + 1} à ${fmt(c)} (glisser : déplacer, Alt-clic : enlever)`, `Cue ${i + 1} at ${fmt(c)} (drag: move, Alt-click: remove)`)}
-              title={L(`cue ${i + 1} · ${fmt(c)} · touche ${i + 1} · glisser : déplacer · Alt-clic ou clic droit : enlever`, `cue ${i + 1} · ${fmt(c)} · key ${i + 1} · drag: move · Alt-click or right-click: remove`)}
+              title={L(`cue ${i + 1}${engine.cueName(i) ? ` « ${engine.cueName(i)} »` : ''} · ${fmt(c)} · touche ${i + 1} · glisser : déplacer · double-clic : nommer · Alt-clic ou clic droit : enlever`, `cue ${i + 1}${engine.cueName(i) ? ` “${engine.cueName(i)}”` : ''} · ${fmt(c)} · key ${i + 1} · drag: move · double-click: name · Alt-click or right-click: remove`)}
               onContextMenu={(e) => { e.preventDefault(); engine.removeCue(i); }}
+              onDoubleClick={() => { const n = prompt(L(`Nom du cue ${i + 1}`, `Name of cue ${i + 1}`), engine.cueName(i)); if (n !== null) engine.nameCue(i, n); }}
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 e.preventDefault();
@@ -552,6 +683,9 @@ export function Tape({ active }: { active: boolean }) {
                 };
                 el.addEventListener('pointermove', mv); el.addEventListener('pointerup', done); el.addEventListener('pointercancel', done);
               }}>{i + 1}</button>
+          ))}
+          {engine.cues.map((c, i) => c >= v0 && c <= v0 + span && engine.cueName(i) && (
+            <span key={`n${i}`} className="tape-cue-name" style={{ left: `calc(${((c - v0) / span) * 100}% + 10px)` }}>{engine.cueName(i)}</span>
           ))}
         </div>
         <div className="tape-ruler" aria-hidden="true">
@@ -619,8 +753,8 @@ export function Tape({ active }: { active: boolean }) {
           {(['flac', 'wav'] as const).map((f) => <button key={f} type="button" className={`chip ${format === f ? 'on' : ''}`} aria-pressed={format === f} onClick={() => setFormat(f)}>.{f}</button>)}
         </span>
         <button type="button" className="btn small ghost" disabled={!used} onClick={() => { if (confirm(L('Effacer toute la bande ? (4 pistes)', 'Erase the whole tape? (4 tracks)'))) void engine.clearTape(); }}>{L('effacer la bande', 'erase the tape')}</button>
-        <span className="label tape-help">{L('espace : lecture · R : enregistrer · ← → : tenir pour bobiner, taper pour sauter une mesure · M : cue · 1–9 : aller à un cue · Maj ← → : cue précédent / suivant · clic sur la bande : placer la tête · G : grille · Maj : sans calage · glisser : sélectionner · glisser la sélection : déplacer (⌥ dupliquer) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z annuler · les pistes armées (●) reçoivent la sortie de l’OP-Z',
-          'space: play · R: record · ← →: hold to wind, tap to jump a bar · M: cue · 1–9: go to a cue · Shift ← →: previous / next cue · click the tape: move the head · G: grid · Shift: no snapping · drag: select · drag the selection: move (⌥ duplicate) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z undo · armed tracks (●) get the OP-Z’s output')}</span>
+        <span className="label tape-help">{L('espace : lecture · R : enregistrer · ← → : tenir pour bobiner, taper pour sauter une mesure · L : boucle · M : cue · 1–9 : aller à un cue · Maj ← → : cue précédent / suivant · clic sur la bande : placer la tête · G : grille · Maj : sans calage · glisser : sélectionner · glisser la sélection : déplacer (⌥ dupliquer) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z annuler · les pistes armées (●) reçoivent la sortie de l’OP-Z',
+          'space: play · R: record · ← →: hold to wind, tap to jump a bar · L: loop · M: cue · 1–9: go to a cue · Shift ← →: previous / next cue · click the tape: move the head · G: grid · Shift: no snapping · drag: select · drag the selection: move (⌥ duplicate) · ⌘C ⌘X ⌘V ⌘D ⌫ · ⌘Z undo · armed tracks (●) get the OP-Z’s output')}</span>
       </div>
     </section>
   );
