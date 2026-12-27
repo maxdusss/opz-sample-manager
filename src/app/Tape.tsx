@@ -386,8 +386,11 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
     setOpzJog(jogTrack, (dial, d) => {
       if (engine.state === 'rec') return;
       const g = gridRef.current, beatS = g ? g.bar / 4 : 0.25;
-      if (dial === 0 || dial === 1) {
-        const unit = dial === 0 ? (g ? g.bar : 1) / 8 : beatS / 8;
+      if (dial === 0) {
+        // verte : la bande tournée à la main, fluide, le son suit la vitesse
+        engine.scrubBy(d * (g ? g.bar : 1) / 12);
+      } else if (dial === 1) {
+        const unit = beatS / 8;
         const head = engine.position(), to = Math.max(0, Math.min(SECONDS, head + d * unit));
         engine.seek(to);
         engine.grain(to, Math.sign(d));
@@ -615,7 +618,7 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
         </div>
         <div className="row tape-sync">
           <button type="button" className={`chip ${nudge ? 'on' : ''}`} aria-pressed={nudge} onClick={() => setNudge(!nudge)}
-            title={L('molettes : tiens le bouton de la piste choisie et tourne (verte : mesures, bleue : temps, jaune : cues, rouge : vitesse) · + et − de l’OP-Z : un appui bobine en avant ou en arrière avec le son de la bande, un autre appui arrête (l’octave ne bouge pas) · double stop : retour au cue · OP-Z connecté', 'dials: hold the chosen track’s button and turn (green: bars, blue: beats, yellow: cues, red: speed) · the OP-Z’s + and −: one press winds forward or back with the tape sound, another press stops (the octave stays) · double stop: back to the cue · OP-Z connected')}>{L('contrôle depuis l’OP-Z', 'control from the OP-Z')}</button>
+            title={L('molettes : tiens le bouton de la piste choisie et tourne (verte : la bande à la main, bleue : temps, jaune : cues, rouge : vitesse) · + et − de l’OP-Z : un appui bobine en avant ou en arrière avec le son de la bande, un autre appui arrête (l’octave ne bouge pas) · double stop : retour au cue · OP-Z connecté', 'dials: hold the chosen track’s button and turn (green: turn the tape by hand, blue: beats, yellow: cues, red: speed) · the OP-Z’s + and −: one press winds forward or back with the tape sound, another press stops (the octave stays) · double stop: back to the cue · OP-Z connected')}>{L('contrôle depuis l’OP-Z', 'control from the OP-Z')}</button>
           {nudge && <>
             <span className="label">{L('molettes du tape : piste', 'tape dials: track')}</span>
             <select value={jogTrack} onChange={(e) => setJogTrack(Number(e.target.value))} aria-label={L('Piste dont les molettes promènent le tape', 'Track whose dials move the tape')}

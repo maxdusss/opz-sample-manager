@@ -368,6 +368,81 @@ export class TapeEngine {
     n.start(t, Math.random() * 0.5, 0.06);
   }
 
+  // -- la bande tournée à la main : la tête suit une cible avec un ressort amorti, le son suit la vitesse ------------
+
+  private scrub: { target: number; pos: number; vel: number; next: number; timer: number; idle: number; resume: boolean; out: GainNode } | null = null;
+
+  /** Fait tourner la bande de `delta` secondes « à la main » : le mouvement est fluide et on entend la bande défiler. */
+  scrubBy(delta: number) {
+    if (this.state === 'rec' || this.wind) return;
+    if (!this.scrub) {
+      const resume = this.state === 'play';
+      if (resume) this.stop();
+      void this.ctx.resume();
+      const out = this.ctx.createGain(); out.gain.value = 0.8;
+      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 9000;
+      out.connect(lp).connect(this.ctx.destination);
+      this.scrub = { target: this.pos0, pos: this.pos0, vel: 0, next: this.ctx.currentTime + 0.02, timer: 0, idle: 0, resume, out };
+      this.scrub.timer = window.setInterval(() => this.scrubTick(), 10);
+    }
+    this.scrub.target = Math.max(0, Math.min(SECONDS, this.scrub.target + delta));
+    this.scrub.idle = 0;
+  }
+  get scrubbing() { return !!this.scrub; }
+
+  private scrubTick() {
+    const sc = this.scrub!, c = this.ctx, CH = 0.01, n = Math.round(CH * this.rate);
+    while (sc.next < c.currentTime + 0.05) {
+      // ressort critique : la tête rattrape la cible sans dépasser, comme une bobine qu'on pousse du doigt
+      const k = 120, damp = 2 * Math.sqrt(k);
+      const v0 = sc.vel;
+      sc.vel = Math.max(-16, Math.min(16, sc.vel + (k * (sc.target - sc.pos) - damp * sc.vel) * CH));
+      const v1 = sc.vel;
+      const buf = this.renderMoving(sc.pos, v0, v1, n);
+      const src = c.createBufferSource(); src.buffer = buf; src.connect(sc.out); src.start(sc.next);
+      sc.pos = Math.max(0, Math.min(SECONDS, sc.pos + ((v0 + v1) / 2) * CH));
+      this.pos0 = sc.pos;
+      sc.next += CH;
+      if (Math.abs(sc.target - sc.pos) < 0.003 && Math.abs(sc.vel) < 0.05) sc.idle += CH; else sc.idle = 0;
+      if (sc.idle > 0.12) { this.scrubEnd(); return; }
+    }
+    this.emit();
+  }
+
+  private scrubEnd() {
+    const sc = this.scrub!;
+    clearInterval(sc.timer);
+    this.scrub = null;
+    this.pos0 = sc.target;
+    setTimeout(() => sc.out.disconnect(), 300);
+    if (sc.resume) void this.play();
+    this.emit();
+  }
+
+  /** Un bout de mix lu à une vitesse qui passe de v0 à v1 (négatif : à l'envers), à partir de `from` secondes. */
+  private renderMoving(from: number, v0: number, v1: number, n: number): AudioBuffer {
+    const buf = this.ctx.createBuffer(2, n, this.rate), L = buf.getChannelData(0), R = buf.getChannelData(1);
+    const anySolo = this.mix.some((m) => m.solo), f0 = from * this.rate, total = SECONDS * this.rate;
+    for (let t = 0; t < TRACKS; t++) {
+      const m = this.mix[t]!;
+      if (m.mute || (anySolo && !m.solo) || !this.blocks[t]!.size) continue;
+      const gl = m.gain * Math.min(1, 1 - m.pan), gr = m.gain * Math.min(1, 1 + m.pan);
+      let blk = -1, data: Int16Array | null = null;
+      for (let i = 0; i < n; i++) {
+        const f = f0 + v0 * i + ((v1 - v0) * i * i) / (2 * n);
+        if (f < 0 || f >= total - 1) continue;
+        const fi = Math.floor(f), fr = f - fi, b = Math.floor(fi / this.rate);
+        if (b !== blk) { blk = b; data = this.pcm(t, b); }
+        if (!data) continue;
+        const o = (fi - b * this.rate) * 2;
+        const nx = o + 2 < data.length ? o + 2 : o;
+        L[i]! += ((data[o]! + (data[nx]! - data[o]!) * fr) / 32768) * gl;
+        R[i]! += ((data[o + 1]! + (data[nx + 1]! - data[o + 1]!) * fr) / 32768) * gr;
+      }
+    }
+    return buf;
+  }
+
   /** Un petit bout de son (80 ms) à `pos`, pour entendre où on est en se promenant à la molette. */
   grain(pos: number, dir = 1) {
     if (this.state !== 'stop' || this.wind) return;
@@ -391,7 +466,7 @@ export class TapeEngine {
 
   /** Commence à bobiner (1 : avance, −1 : retour) ; la vitesse monte tant que la touche est tenue. */
   windStart(dir: 1 | -1) {
-    if (this.state === 'rec' || this.wind) return;
+    if (this.state === 'rec' || this.wind || this.scrub) return;
     const resume = this.state === 'play';
     if (resume) this.stop();
     void this.ctx.resume();
