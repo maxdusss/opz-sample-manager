@@ -50,6 +50,14 @@ export const wantsOpzNudge = () => !!nudger;
 /** L'OP-Z a changé d'octave de `dir` ; true si le tape s'en est servi (l'octave est alors remise comme avant). */
 export function noteOpzNudge(dir: number): boolean { if (!nudger) return false; nudger(dir); return true; }
 
+// Les molettes d'une piste choisie servent de molettes de bande : on tient le bouton de cette piste sur l'OP-Z et on
+// tourne. La session donne les crans (molette 0 verte, 1 bleue, 2 jaune, 3 rouge) puis remet le son de la piste.
+let jogTrack: number | null = null;
+let jogger: ((dial: number, delta: number) => void) | null = null;
+export function setOpzJog(track: number | null, f: ((dial: number, delta: number) => void) | null) { jogTrack = f ? track : null; jogger = f; ping(); }
+export const opzJogTrack = () => jogTrack;
+export function noteOpzJog(dial: number, delta: number) { jogger?.(dial, delta); }
+
 // Double appui sur stop : l'OP-Z renvoie une $03 « arrêté » au second appui, peu après l'arrêt.
 let stopAt = -1e9;
 let doubleStop: (() => void) | null = null;
@@ -65,7 +73,7 @@ export function noteOpzStopFrame(changed: boolean, at = performance.now()) {
 let want = false, linked = false;
 const linkListeners = new Set<() => void>();
 const ping = () => { for (const f of linkListeners) f(); };
-export const wantsOpzSession = () => want || !!nudger;
+export const wantsOpzSession = () => want || !!nudger || jogTrack !== null;
 export function setWantOpzSession(on: boolean) { if (on !== want) { want = on; ping(); } }
 export const isOpzLinked = () => linked;
 export function setOpzLinked(on: boolean) { if (on !== linked) { linked = on; if (!on) noteOpzPlay(false); ping(); } }

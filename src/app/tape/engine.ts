@@ -368,6 +368,27 @@ export class TapeEngine {
     n.start(t, Math.random() * 0.5, 0.06);
   }
 
+  /** Un petit bout de son (80 ms) à `pos`, pour entendre où on est en se promenant à la molette. */
+  grain(pos: number, dir = 1) {
+    if (this.state !== 'stop' || this.wind) return;
+    void this.ctx.resume();
+    const c = this.ctx, n = Math.round(0.08 * this.rate), buf = c.createBuffer(2, n, this.rate);
+    const L = buf.getChannelData(0), R = buf.getChannelData(1), anySolo = this.mix.some((m) => m.solo);
+    const f0 = Math.round(pos * this.rate);
+    for (let t = 0; t < TRACKS; t++) {
+      const m = this.mix[t]!;
+      if (m.mute || (anySolo && !m.solo) || !this.blocks[t]!.size) continue;
+      const x = this.readRange(t, dir > 0 ? f0 : Math.max(0, f0 - n), n);
+      const gl = m.gain * Math.min(1, 1 - m.pan), gr = m.gain * Math.min(1, 1 + m.pan);
+      for (let i = 0; i < n; i++) { const j = dir > 0 ? i : n - 1 - i; L[i]! += (x[2 * j]! / 32768) * gl; R[i]! += (x[2 * j + 1]! / 32768) * gr; }
+    }
+    for (let i = 0; i < n; i++) { const w = Math.sin((Math.PI * i) / n); L[i]! *= w; R[i]! *= w; }
+    const src = c.createBufferSource(), g = c.createGain();
+    src.buffer = buf; g.gain.value = 0.7;
+    src.connect(g).connect(c.destination);
+    src.start();
+  }
+
   /** Commence à bobiner (1 : avance, −1 : retour) ; la vitesse monte tant que la touche est tenue. */
   windStart(dir: 1 | -1) {
     if (this.state === 'rec' || this.wind) return;

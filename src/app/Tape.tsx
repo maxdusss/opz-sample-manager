@@ -2,7 +2,7 @@
 // audio de l'OP-Z. Le moteur est dans tape/engine.ts.
 //   espace : lecture / arrêt · R : enregistrer · clic sur la bande : y placer la tête
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { setOpzDoubleStop, setOpzNudger, requestOpzPlay, getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
+import { setOpzJog, setOpzDoubleStop, setOpzNudger, requestOpzPlay, getOpzTempo, isOpzLinked, isOpzPlaying, setWantOpzSession, subscribeOpzLink, subscribeOpzPlay, subscribeOpzTempo } from '../live/optempo';
 import { gridOffset, onsets } from '../core/onsets';
 import { wav16 } from './tape/engine';
 import { L } from '../i18n';
@@ -376,6 +376,40 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
     return () => { clearTimeout(release); setOpzNudger(null); setOpzDoubleStop(null); if (held) engine.windRelease(); };
   }, [engine, nudge]);
 
+  // Molettes de bande : tenir le bouton de la piste choisie sur l'OP-Z et tourner. Verte : mesures, bleue : temps (fin),
+  // jaune : cues, rouge : vitesse. On entend un petit bout de son à chaque cran.
+  const [jogTrack, setJogTrack] = useState<number>(() => Number(localStorage.getItem('samplez-tape-jog') ?? -1));
+  useEffect(() => { localStorage.setItem('samplez-tape-jog', String(jogTrack)); }, [jogTrack]);
+  useEffect(() => {
+    if (!engine || !nudge || jogTrack < 0) return;
+    let acc = [0, 0, 0, 0];
+    setOpzJog(jogTrack, (dial, d) => {
+      if (engine.state === 'rec') return;
+      const g = gridRef.current, beatS = g ? g.bar / 4 : 0.25;
+      if (dial === 0 || dial === 1) {
+        const unit = dial === 0 ? (g ? g.bar : 1) / 8 : beatS / 8;
+        const head = engine.position(), to = Math.max(0, Math.min(SECONDS, head + d * unit));
+        engine.seek(to);
+        engine.grain(to, Math.sign(d));
+      } else if (dial === 2) {
+        acc[2] += d;
+        while (Math.abs(acc[2]) >= 6) {
+          const dir = Math.sign(acc[2]); acc[2] -= dir * 6;
+          const c = engine.nextCue(engine.position(), dir);
+          if (c !== null) { engine.seek(c); engine.grain(c); }
+        }
+      } else {
+        acc[3] += d;
+        while (Math.abs(acc[3]) >= 4) {
+          const dir = Math.sign(acc[3]); acc[3] -= dir * 4;
+          const st = Math.round(12 * Math.log2(engine.speed)) + dir;
+          engine.setSpeed(2 ** (Math.max(-12, Math.min(12, st)) / 12));
+        }
+      }
+    });
+    return () => setOpzJog(null, null);
+  }, [engine, nudge, jogTrack]);
+
   /** Calibre la synchro sur un kick joué à chaque temps : la sélection, sinon la piste choisie, depuis la mesure 1. */
   const calibrate = useCallback(() => {
     if (!engine) return;
@@ -581,7 +615,15 @@ export function Tape({ active, onToSampler, onToKit, onToSynth }: TapeProps) {
         </div>
         <div className="row tape-sync">
           <button type="button" className={`chip ${nudge ? 'on' : ''}`} aria-pressed={nudge} onClick={() => setNudge(!nudge)}
-            title={L('+ et − de l’OP-Z : un appui bobine en avant ou en arrière avec le son de la bande, un autre appui arrête (l’octave ne bouge pas) · double stop : retour au cue · OP-Z connecté', 'the OP-Z’s + and −: one press winds forward or back with the tape sound, another press stops (the octave stays) · double stop: back to the cue · OP-Z connected')}>{L('contrôle depuis l’OP-Z', 'control from the OP-Z')}</button>
+            title={L('molettes : tiens le bouton de la piste choisie et tourne (verte : mesures, bleue : temps, jaune : cues, rouge : vitesse) · + et − de l’OP-Z : un appui bobine en avant ou en arrière avec le son de la bande, un autre appui arrête (l’octave ne bouge pas) · double stop : retour au cue · OP-Z connecté', 'dials: hold the chosen track’s button and turn (green: bars, blue: beats, yellow: cues, red: speed) · the OP-Z’s + and −: one press winds forward or back with the tape sound, another press stops (the octave stays) · double stop: back to the cue · OP-Z connected')}>{L('contrôle depuis l’OP-Z', 'control from the OP-Z')}</button>
+          {nudge && <>
+            <span className="label">{L('molettes du tape : piste', 'tape dials: track')}</span>
+            <select value={jogTrack} onChange={(e) => setJogTrack(Number(e.target.value))} aria-label={L('Piste dont les molettes promènent le tape', 'Track whose dials move the tape')}
+              title={L('choisis une piste vide : en tenant son bouton, ses molettes promènent la bande (son son revient comme avant)', 'pick an empty track: holding its button, its dials move the tape (its sound comes back as it was)')}>
+              <option value={-1}>{L('aucune', 'none')}</option>
+              {['kick', 'snare', 'perc', 'sample', 'bass', 'lead', 'arp', 'chord', 'fx 1', 'fx 2'].map((n, i) => <option key={i} value={i}>{i + 1} · {n}</option>)}
+            </select>
+          </>}
           <button type="button" className={`chip ${sync ? 'on' : ''}`} aria-pressed={sync} onClick={() => { if (sync) void engine.armWait(false); setSync(!sync); }}
             title={L('le tape part et s’arrête avec l’OP-Z', 'the tape starts and stops with the OP-Z')}>{L('synchro OP-Z', 'OP-Z sync')}</button>
           {sync && <span className={`label ${linked ? '' : 'warn'}`}>

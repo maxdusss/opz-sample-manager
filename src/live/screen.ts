@@ -18,7 +18,10 @@
 // La session partage le port MIDI avec le service de fichiers : elle doit être arrêtée pendant un push ou un backup.
 
 import { zlibSync } from 'fflate';
-import { noteOpzNudge, noteOpzPlay, noteOpzStopFrame } from './optempo';
+import { noteOpzJog, noteOpzNudge, noteOpzPlay, noteOpzStopFrame, opzJogTrack } from './optempo';
+
+/** La molette (0 verte, 1 bleue, 2 jaune, 3 rouge) de chaque octet du son, sur les pages de l'OP-Z. */
+const DIAL_OF: Record<number, number> = { 0: 0, 1: 1, 8: 2, 9: 3, 2: 0, 3: 1, 4: 2, 5: 3, 13: 0, 14: 1, 15: 2, 16: 3, 6: 0, 7: 1, 10: 2, 11: 3 };
 import {
   BANK_CHUNK, type Transport, project as proj, bankAckFrame, bankRequestFrame, concat, decodeFrame, decompress, frame,
   readU16le, soundFrame, stateSyncClientHello, u16le,
@@ -213,6 +216,22 @@ export class ScreenSession {
     return p.bank;
   }
 
+  private jogLast: Uint8Array | null = null;
+  private jogTimer = 0;
+  /** Une molette de la piste « molette de bande » : les crans partent au tape, puis le son revient comme avant. */
+  private jog(track: number, values: Uint8Array, at: number) {
+    const base = this.device!.subarray(at, at + 18);
+    const last = this.jogLast ?? base;
+    for (let i = 0; i < 18; i++) {
+      const d = values[i]! - last[i]!;
+      if (d && DIAL_OF[i] !== undefined) noteOpzJog(DIAL_OF[i]!, d);
+    }
+    this.jogLast = values.slice();
+    clearTimeout(this.jogTimer);
+    // une fois la molette au repos, le son de la piste reprend ses valeurs (et la molette retrouve de la course)
+    this.jogTimer = setTimeout(() => { this.jogLast = null; void this.t.send(soundFrame(track, [...base])); }, 300) as unknown as number;
+  }
+
   /** Change le son d'une piste dans le pattern actif. */
   /** La dernière `$03` reçue (octave de la piste active, piste et lecture), renvoyée avec une autre piste. */
   private playRaw: Uint8Array | null = null;
@@ -345,6 +364,10 @@ export class ScreenSession {
           break;
         case 0x0e:
           // Une molette a tourné sur l'OP-Z : le son de la piste dans le pattern en cours.
+          if (f.payload.length === 19 && this.device && this.state.pattern != null && f.payload[0]! === opzJogTrack()) {
+            this.jog(f.payload[0]!, f.payload.subarray(1), this.state.pattern * proj.PATTERN_SIZE + SOUND_AT + 18 * f.payload[0]!);
+            break;
+          }
           if (f.payload.length === 19 && this.device && this.state.pattern != null && f.payload[0]! < 16) {
             const at = this.state.pattern * proj.PATTERN_SIZE + SOUND_AT + 18 * f.payload[0]!;
             this.device = this.device.slice();
